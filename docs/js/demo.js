@@ -8,7 +8,7 @@ export function depart(noms = { a: 'Camille', b: 'Morgane' }) {
   return { noms, vues: {
     shared: {
       config: { settings: { '2000-01': { inc: { a: 210000, b: 190000 }, bp: 5000,
-        bud: { courses: 40000, restos: 12000, transport: 10000, maison: 10000, loisirs: 10000, sante: 5000, autres: 8000 } } }, cats: {} },
+        bud: { courses: 40000, restos: 12000, transport: 10000, maison: 10000 } } }, cats: { loisirs: { off: true }, sante: { off: true }, autres: { off: true } } },
       charges: { e: { loyer: ch('Loyer', 80000), elec: ch('Électricité', 7999), net: ch('Internet', 2999), assu: ch('Assurance', 4299) } },
       objectifs: { e: { vac: { n: 'Vacances', t: 120000, i: 15000, de: P, f: decaler(M, 6), c: { v1: { m: 15000, p: 'j', d: j(P, 6) } } } } },
       ['m-' + P]: { e: { q1: x(9120, 'courses', 'a', j(P, 3)), q2: x(8455, 'courses', 'b', j(P, 14)), q3: x(5600, 'restos', 'b', j(P, 20), 'Italien'), q4: x(3890, 'transport', 'a', j(P, 22), 'Essence') } },
@@ -16,12 +16,11 @@ export function depart(noms = { a: 'Camille', b: 'Morgane' }) {
         c4: x(6070, 'maison', 'j', j(M, 15), 'Lampe'), c5: x(5450, 'restos', 'b', j(M, 19), 'Anniversaire'), c6: x(3200, 'transport', 'a', j(M, 21), 'Train') } },
     },
     visible: {
-      a: { ['m-' + P]: { e: {}, hidden: 6200 }, ['m-' + M]: { e: { v1: x(1250, 'courses', 'a', j(M, 4), 'Déjeuner') }, hidden: 4000 } },
-      b: { ['m-' + P]: { e: {}, hidden: 3500 }, ['m-' + M]: { e: { v2: x(1845, 'courses', 'b', j(M, 11)) }, hidden: 5500 } },
+      a: { budget: { v: 1, cats: { loisirs: { n: 'Loisirs', ic: 'loisirs' }, midi: { n: 'Déjeuners', ic: 'cafe' } }, bud: { [P]: { loisirs: 10000 } } },
+        ['m-' + P]: { e: { p0: x(6200, 'loisirs', 'a', j(P, 9)) } }, ['m-' + M]: { e: { v1: x(1250, 'midi', 'a', j(M, 4)), p1: x(4000, 'loisirs', 'a', j(M, 6), 'Concert') } } },
+      b: { budget: { v: 1, cats: { sante: { n: 'Santé', ic: 'sante' }, sport: { n: 'Sport', ic: 'sport' } }, bud: { [P]: { sante: 5000, sport: 3000 } } },
+        ['m-' + P]: { e: { p0: x(3500, 'sante', 'b', j(P, 9)) } }, ['m-' + M]: { e: { v2: x(1845, 'sport', 'b', j(M, 11)), p2: x(5500, 'sante', 'b', j(M, 9), 'Ostéo') } } },
     },
-    prive: {
-      a: { ['m-' + P]: { e: { p0: x(6200, 'loisirs', 'a', j(P, 9)) } }, ['m-' + M]: { e: { p1: x(4000, 'loisirs', 'a', j(M, 6), 'Concert') } } },
-      b: { ['m-' + P]: { e: { p0: x(3500, 'sante', 'b', j(P, 9)) } }, ['m-' + M]: { e: { p2: x(5500, 'sante', 'b', j(M, 9), 'Ostéo') } } },
-    },
+    prive: { a: {}, b: {} },
   } };
 }

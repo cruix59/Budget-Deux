@@ -134,12 +134,29 @@ export function synthese(docs, moi, mois, jour) {
     rest[s] = (reg.inc[s] || 0) - joint[s] - propre[s] - pers[s] - ep[s];
   }
   const revenus = (reg.inc.a || 0) + (reg.inc.b || 0);
+  // Ce que chacun a pour ses catégories : son revenu moins sa part des charges fixes.
+  const chJ = partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp), chP = parPersonne(charges), apresDe = {};
+  for (const s of SLOTS) apresDe[s] = (reg.inc[s] || 0) - chJ[s] - chP[s];
   const depenses = tCom + pers.a + pers.b, apres = revenus - tCharges;
   return {
     reg, charges, communes: com, revenus, tCom, tCharges, apres, depenses,
-    perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest,
-    verser: partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp),
+    perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest, apresDe, verser: chJ,
   };
+}
+
+/* ---------- Budget d'une personne ----------
+   Ses lignes : sa part de chaque catégorie partagée, puis ses catégories à elle.
+   Une ligne ne baisse que de ce que la personne a payé. Ce qui est payé par le compte joint suit le partage. */
+export function budgetDe(docs, moi, x, mois, communs, persos) {
+  const reg = reglagesDu(docs, mois), part = c => reg.par?.[c] ?? 5000;
+  const dc = {}, dp = {}, bp = valeurAu(docs.visible[x]?.budget?.bud, mois) || {};
+  for (const e of communes(docs, mois)) if (e.p === x || e.p === 'j') dc[e.c] = (dc[e.c] || 0) + (e.p === 'j' ? partager(e.m, part(e.c))[x] : e.m);
+  for (const e of perso(docs, moi, x, mois)) if (e.vis) dp[e.c] = (dp[e.c] || 0) + e.m;
+  const l = [
+    ...communs.map(c => ({ k: 'c:' + c, part: true, t: reg.bud?.[c] || 0, b: partager(reg.bud?.[c] || 0, part(c))[x], d: dc[c] || 0 })),
+    ...persos.map(c => ({ k: 'p:' + c, part: false, b: bp[c] || 0, d: dp[c] || 0 }))];
+  const cache = masque(docs, moi, x, mois), vus = somme(Object.values(dc)) + somme(Object.values(dp));
+  return { l, b: somme(l, e => e.b), d: vus + cache, cache, vieux: vus - somme(l, e => e.d) };
 }
 
 /* ---------- Qui a payé quoi ----------
@@ -158,10 +175,13 @@ export function arbre(docs, moi, mois, jour) {
   const deux = s.resteDe.a >= 0 && s.resteDe.b >= 0;
   const groupes = [
     { k: 'charges', f: s.charges.map(c => ({ k: 'c:' + c.id, n: c.n, m: c.m })) },
-    { k: 'commun', f: l(parCategorie(s.communes), k => 'd:' + k) },
-    { k: 'perso', f: l(s.perso, k => 'p:' + k) },
-    { k: 'epargne', f: s.epargne.par.map(o => ({ k: 'o:' + o.id, n: o.n, m: o.m })) },
-    { k: 'reste', f: s.reste <= 0 ? [] : deux ? l(s.resteDe, k => 'r:' + k) : [{ k: 'r:', m: s.reste }] },
+    { k: 'commun', f: l(parCategorie(s.communes.filter(e => e.p === 'j')), k => 'j|c|' + k) },
+    ...[moi, autre(moi)].map(x => ({ k: x, f: [
+      ...l(parCategorie(s.communes.filter(e => e.p === x)), k => `${x}|c|${k}`),
+      ...l(parCategorie(perso(docs, moi, x, mois).filter(e => e.vis)), k => `${x}|p|${k}`),
+      { k: x + '|h|', m: masque(docs, moi, x, mois) }] })),
+    // L'épargne, c'est tout ce qui n'est ni charge ni dépense : les objectifs, puis le reste de chacun.
+    { k: 'epargne', f: [...s.epargne.par.map(o => ({ k: 'o:' + o.id, n: o.n, m: o.m })), ...(s.reste <= 0 ? [] : deux ? l(s.resteDe, k => 'r:' + k) : [{ k: 'r:', m: s.reste }])] },
   ].map(g => ({ ...g, f: g.f.filter(x => x.m > 0).sort((x, y) => y.m - x.m) })).filter(g => g.f.length)
     .map(g => ({ ...g, m: somme(g.f, x => x.m) }));
   const sources = [{ k: 'a', m: s.reg.inc.a || 0 }, { k: 'b', m: s.reg.inc.b || 0 }, { k: 'trop', m: Math.max(0, -s.reste) }].filter(x => x.m > 0);
@@ -179,10 +199,11 @@ export function parCategorie(entrees) {
   return r;
 }
 export function postes(docs, moi, mois) {
-  const r = parCategorie([...communes(docs, mois), ...SLOTS.flatMap(s => perso(docs, moi, s, mois))]);
-  const ch = somme(chargesDu(docs, mois), c => c.m), h = masque(docs, moi, autre(moi), mois);
+  const r = parCategorie([...communes(docs, mois).map(e => ({ m: e.m, c: 'j|c|' + e.c })),
+    ...SLOTS.flatMap(s => perso(docs, moi, s, mois).filter(e => e.vis).map(e => ({ m: e.m, c: `${s}|p|${e.c}` })))]);
+  const ch = somme(chargesDu(docs, mois), c => c.m);
   if (ch) r['#charges'] = ch;
-  if (h) r['#masque'] = h;
+  for (const s of SLOTS) { const h = masque(docs, moi, s, mois); if (h) r[s + '|h|'] = h; }
   return r;
 }
 

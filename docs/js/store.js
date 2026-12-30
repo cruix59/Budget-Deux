@@ -19,7 +19,7 @@ function base(changer) {
 
 /* ---------- Démonstration : reste sur cet appareil ---------- */
 export function stockageDemo(changer, depart) {
-  const { etat, maj, completer } = base(changer), CLE = 'budget-demo-v1';
+  const { etat, maj, completer } = base(changer), CLE = 'budget-demo-v2';
   let d = null;
   try { d = JSON.parse(localStorage.getItem(CLE)); } catch {}
   const garder = () => { try { localStorage.setItem(CLE, JSON.stringify({ noms: etat.noms, vues: etat.vues, moi: etat.moi })); } catch {} };
