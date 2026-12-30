@@ -216,6 +216,10 @@ function afficher() {
   let e = S.phase;
   if (e === 'pret' && !S.docs.shared.config?.settings) e = S.serveur ? 'depart' : 'chargement';
   nav.hidden = e !== 'pret';
+  const accueil = e === 'pret' && ui.vue === 'accueil';
+  document.body.dataset.vue = accueil ? 'accueil' : 'autre';
+  document.body.toggleAttribute('data-demo', !!S.demo);
+  document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => { m.content = (accueil ? ['#ffd3aa', '#43291a'] : ['#ffffff', '#191210'])[i]; });
   if (e !== 'pret') {
     // Ne pas effacer une saisie en cours quand la synchronisation rafraîchit l'état.
     const cle = e + ui.auth; if (cle === ecran) return; ecran = cle;
