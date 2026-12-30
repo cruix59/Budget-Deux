@@ -141,7 +141,9 @@ export function synthese(docs, moi, mois, jour) {
   const tCom = somme(com, e => e.m), tCharges = somme(charges, c => c.m);
   const ep = epargneDu(docs, mois, moisDe(jour), reg.bp);
   // Le compte joint est alimenté selon la répartition ; le reste sort du compte de la personne qui a payé.
-  const tout = [...com, ...charges], joint = partager(somme(tout.filter(e => e.p === 'j'), e => e.m), reg.bp), propre = parPersonne(tout);
+  // Un achat payé par le compte joint suit le partage de sa catégorie, comme dans le budget de chacun.
+  const tout = [...com, ...charges], propre = parPersonne(tout), verser = partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp), joint = { ...verser };
+  for (const e of com) if (e.p === 'j') { const q = partager(e.m, reg.par?.[e.c] ?? 5000); joint.a += q.a; joint.b += q.b; }
   const pers = {}, rest = {};
   for (const s of SLOTS) {
     pers[s] = somme(perso(docs, moi, s, mois).filter(e => e.vis), e => e.m) + masque(docs, moi, s, mois);
@@ -149,13 +151,17 @@ export function synthese(docs, moi, mois, jour) {
   }
   const revenus = (reg.inc.a || 0) + (reg.inc.b || 0);
   const depenses = tCom + pers.a + pers.b, apres = revenus - tCharges;
-  // Pour chacun : ce qu'il lui reste après sa part des charges communes et ses propres charges, puis après ses dépenses.
-  const verser = partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp), siennes = parPersonne(charges), apresDe = {}, epargneDe = {};
-  for (const s of SLOTS) { apresDe[s] = (reg.inc[s] || 0) - verser[s] - siennes[s]; epargneDe[s] = rest[s] + ep[s]; }
+  // L'épargne est propre à chacun : son revenu, moins sa part des charges communes, moins ses charges, moins ses dépenses.
+  const detailDe = {}, epargneDe = {}, communs = parPersonne(chargesDe(charges, 'j'));
+  for (const s of SLOTS) {
+    epargneDe[s] = rest[s] + ep[s];
+    const revenu = reg.inc[s] || 0, communes = verser[s] + communs[s], siennes = somme(chargesDe(charges, s), c => c.m);
+    detailDe[s] = { revenu, communes, siennes, depenses: revenu - communes - siennes - epargneDe[s] };
+  }
   return {
     reg, charges, communes: com, revenus, tCom, tCharges, apres, depenses,
     perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest,
-    verser, apresDe, epargneDe, mis: apres - depenses,
+    verser, detailDe, epargneDe,
   };
 }
 
@@ -187,7 +193,6 @@ export const parPersonne = l => ({ a: somme(l.filter(e => e.p === 'a'), e => e.m
    Des revenus vers les groupes, puis vers chaque poste. Les deux côtés ont toujours le même total. */
 export function arbre(docs, moi, mois, jour) {
   const s = synthese(docs, moi, mois, jour), l = (o, f = k => k) => Object.entries(o).map(([k, m]) => ({ k: f(k), m }));
-  const deux = s.resteDe.a >= 0 && s.resteDe.b >= 0;
   const groupes = [
     ...['j', moi, autre(moi)].map(x => ({ k: x === 'j' ? 'charges' : 'ch-' + x, f: chargesDe(s.charges, x).map(c => ({ k: 'c:' + c.id, n: c.n, m: c.m })) })),
     { k: 'commun', f: l(parCategorie(s.communes.filter(e => e.p === 'j')), k => 'j|c|' + k) },
@@ -195,11 +200,11 @@ export function arbre(docs, moi, mois, jour) {
       ...l(parCategorie(s.communes.filter(e => e.p === x)), k => `${x}|c|${k}`),
       ...l(parCategorie(perso(docs, moi, x, mois).filter(e => e.vis)), k => `${x}|p|${k}`),
       { k: x + '|h|', m: masque(docs, moi, x, mois) }] })),
-    // L'épargne, c'est tout ce qui n'est ni charge ni dépense : les objectifs, puis le reste de chacun.
-    { k: 'epargne', f: [...s.epargne.par.map(o => ({ k: 'o:' + o.id, n: o.n, m: o.m })), ...(s.reste <= 0 ? [] : deux ? l(s.resteDe, k => 'r:' + k) : [{ k: 'r:', m: s.reste }])] },
+    // L'épargne de chacun : ce qui n'est ni charge ni dépense.
+    ...[moi, autre(moi)].map(x => ({ k: 'ep-' + x, f: [{ k: 'r:' + x, m: s.epargneDe[x] }] })),
   ].map(g => ({ ...g, f: g.f.filter(x => x.m > 0).sort((x, y) => y.m - x.m) })).filter(g => g.f.length)
     .map(g => ({ ...g, m: somme(g.f, x => x.m) }));
-  const sources = [{ k: 'a', m: s.reg.inc.a || 0 }, { k: 'b', m: s.reg.inc.b || 0 }, { k: 'trop', m: Math.max(0, -s.reste) }].filter(x => x.m > 0);
+  const sources = [{ k: 'a', m: s.reg.inc.a || 0 }, { k: 'b', m: s.reg.inc.b || 0 }, { k: 'trop', m: somme(SLOTS, x => Math.max(0, -s.epargneDe[x])) }].filter(x => x.m > 0);
   return { revenus: s.revenus, total: somme(sources, x => x.m), sources, groupes };
 }
 

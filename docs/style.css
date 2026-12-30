@@ -34,8 +34,8 @@ main{max-width:560px;margin:auto;padding-bottom:calc(112px + env(safe-area-inset
 .acc li+li{border-top:1px solid var(--trait)}
 .apres{padding:6px 18px 8px}.apres b{font-size:24px}
 #autres{display:block;width:100%;text-align:left}#autres p{font-size:15px;padding-bottom:4px}
-.gros{letter-spacing:-.02em}.epar .t2{min-height:52px}.t2 .gros{font-size:32px;font-weight:750}.epar .gros:not(.plein){color:var(--epargne)}.epar .note{text-align:right;padding-bottom:4px}
-.duo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 18px;font-size:15px;padding-bottom:6px}.duo .plein{font-weight:600}
+.gros{letter-spacing:-.02em}.t2 .gros,.op .gros{font-size:26px;font-weight:750}.epar .gros{color:var(--epargne)}.epar .gros.plein{color:var(--plein)}.gros small{font-size:15px;font-weight:600;letter-spacing:0}.gros{flex:none}.epar .note{padding-bottom:4px}
+.duo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 18px;font-size:15px;padding-bottom:6px}
 .grp .lien{min-height:0}.grp{border-top:1px solid var(--trait)}.grp>.op b{display:flex;align-items:center;gap:4px;color:var(--encre);font-weight:650}.grp>.op .ic{width:18px;height:18px;color:var(--doux)}.grp ul{padding-bottom:4px}
 .th{display:flex;align-items:center;justify-content:space-between}.roue{width:44px;height:44px;display:grid;place-items:center;margin-right:-10px}
 p.ch{font-size:14px;color:var(--doux);font-weight:560;margin-bottom:5px}.dite{display:flex;justify-content:space-between;gap:12px;min-height:24px}
