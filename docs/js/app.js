@@ -9,7 +9,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const E = C.euros, SLOTS = C.SLOTS;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 let store, S = { phase: 'chargement' };
-const ui = { vue: 'accueil', mois: C.moisDe(C.isoJour()), budget: null, qui: 'tout', feuille: null, jour: C.isoJour(), auth: 'connexion', filtre: 'tout' };
+const ui = { vue: 'accueil', mois: C.moisDe(C.isoJour()), budget: null, retour: 'accueil', feuille: null, jour: C.isoJour(), auth: 'connexion', filtre: 'tout' };
 
 /* ---------- Vocabulaire ---------- */
 const CATS = [['courses', 'Courses'], ['restos', 'Restos'], ['transport', 'Transport'], ['maison', 'Maison'], ['loisirs', 'Loisirs'], ['sante', 'Santé'], ['autres', 'Autres']];
@@ -20,7 +20,6 @@ const moisTxt = m => mots.format(dt(m)), maj1 = s => s[0].toUpperCase() + s.slic
 const moisSeul = m => moisTxt(m).split(' ')[0], deMois = m => (/^[ao]/.test(moisTxt(m)) ? 'd’' : 'de ') + moisSeul(m);
 const jourCourt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 const jourTxt = d => d === ui.jour ? 'Aujourd’hui' : maj1(jourF.format(dt(d)));
-const quantieme = d => (n => n === 1 ? '1er' : n)(Number(d.slice(8)));
 const nom = s => s === 'j' ? 'Compte joint' : S.noms[s] || (s === 'a' ? 'Moi' : 'L’autre');
 const N = s => `<span class="${s}">${esc(nom(s))}</span>`;
 const deNom = s => (/^[aeiouyhéèê]/i.test(nom(s)) ? 'd’' : 'de ') + nom(s);
@@ -46,7 +45,7 @@ const catPerso = (i, s) => { const c = [fiche(s).cats?.[i], s === S.moi && prefs
 const catDe = e => e.perso ? catPerso(e.c, e.p) : cat(e.c);
 const cleDe = e => (e.perso ? 'p:' : 'c:') + e.c;
 // Nom d'un poste « personne|c ou p ou h|catégorie » de l'arbre et du bilan.
-const nomPoste = k => { const [x, t, c] = k.split('|'); return t === 'h' ? 'Perso caché' : t === 'p' ? catPerso(c, x).n : cat(c).n; };
+const nomPoste = k => { if (k[0] === '#') return k === '#j' ? 'Charges communes' : `Charges ${deNom(k[1])}`; const [x, t, c] = k.split('|'); return t === 'h' ? 'Perso caché' : t === 'p' ? catPerso(c, x).n : cat(c).n; };
 const opsCat = (part, i, patch) => Object.entries(patch).map(([k, val]) => ({ doc: part ? CONFIG : FICHE(), champ: ['cats', i, k], val }));
 const budgetDe = (s, m = ui.mois) => {
   const l = lignesDe(s), b = C.budgetDe(S.docs, S.moi, s, m, l.filter(c => c.part).map(c => c.id), l.filter(c => !c.part).map(c => c.id));
@@ -69,21 +68,23 @@ function dire(message, annuler, modifier) {
   (feuille.open ? feuille : document.body).append(toast);
   minuteur = setTimeout(() => { toast.innerHTML = ''; }, annuler ? 8000 : 4000);
 }
-const opReglages = (reg, mois, seul) => {
-  const conf = S.docs.shared.config || {};
-  return { doc: ['shared', 'config'], champ: ['settings'], val: C.changerDes(conf.settings, mois, reg, seul) };
-};
+const opsReglages = (champs, mois, seul) => C.opsDes(CONFIG, 'settings', S.docs.shared.config?.settings, mois, champs, seul);
 const zone = e => !e.perso ? ['shared', 'm-' + C.moisDe(e.d)] : ['visible', S.moi, 'm-' + C.moisDe(e.d)];
 const zoneActuelle = e => !e.perso ? ['shared', 'm-' + C.moisDe(e.d)] : e.vis ? ['visible', S.moi, 'm-' + C.moisDe(e.d)] : ['priv', 'm-' + C.moisDe(e.d)];
 const donnees = ({ m, c, p, d, n, t }) => ({ m, c, p, d, n: n || '', t: t || Date.now() });
 
 /* ---------- Morceaux ---------- */
 const moisNav = (h = 'h2') => `<div class="moisnav"><button data-a="mois" data-x="-1" aria-label="Mois précédent">${icone('gauche')}</button><${h}>${esc(maj1(moisTxt(ui.mois)))}</${h}><button data-a="mois" data-x="1" aria-label="Mois suivant">${icone('droite')}</button></div>`;
-const tete = (titre, dos) => `<header class="tete">${dos ? `<div class="rang"><button class="dos" data-a="vue" data-x="${dos}" aria-label="Retour">${icone('retour')}</button></div>` : ''}<h1>${titre}</h1></header>`;
-const ligne = e => {
+const tete = (titre, dos, plus = '') => `<header class="tete">${dos ? `<div class="rang"><button class="dos" data-a="retour" data-x="${dos}" aria-label="Retour">${icone('retour')}</button></div>` : ''}${plus ? `<div class="th"><h1>${titre}</h1>${plus}</div>` : `<h1>${titre}</h1>`}</header>`;
+const ligne = (e, quand) => {
   const c = catDe(e);
-  return `<li><button class="lig" data-a="depense" data-x="${esc(e.id)}"><span class="rond">${icone(c.ic)}</span><span><b>${esc(e.n || c.n)}</b><small>${N(e.p)}${e.n ? ' · ' + esc(c.n) : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`;
+  return `<li><button class="lig" data-a="depense" data-x="${esc(e.id)}">${icone(c.ic)}<span><b>${esc(e.n || c.n)}</b><small>${N(e.p)}${e.n ? ', ' + esc(c.n) : ''}${quand ? ', ' + jourCourt.format(dt(e.d)) : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`;
 };
+const aller = (t, d, a, i) => `<li><button class="lig" ${a}>${icone(i)}<span><b>${t}</b>${d ? `<small>${d}</small>` : ''}</span>${icone('droite')}</button></li>`;
+const page = (...sections) => `<div class="acc budg">${sections.join('')}</div>`, sousTete = (...x) => `<section class="bloc" style="padding-top:0">${x.join('')}</section>`;
+// « Camille 995 €   Morgane 1 020 € » : la part de chacun, sous un total.
+const chacun = (v, F) => `<p class="duo">${gens().map(x => `<span>${N(x)} ${v[x] < 0 ? `<b class="plein">manque ${F(-v[x])}</b>` : F(v[x])}</span>`).join('')}</p>`;
+const gens = () => [S.moi, C.autre(S.moi)];
 const toutes = m => [...C.communes(S.docs, m), ...SLOTS.flatMap(s => C.perso(S.docs, S.moi, s, m))].sort((x, y) => y.d.localeCompare(x.d) || (y.t || 0) - (x.t || 0));
 const alertes = m => budgetDe(S.moi, m).l.map(c => ({ c, d: c.d, b: c.b, n: C.niveau(c.d, c.b) })).filter(x => x.n === 'proche' || x.n === 'plein');
 
@@ -95,35 +96,43 @@ const op = (t, n, attr) => `<li><button class="op" ${attr}><span>${t}</span><spa
 /* ---------- Vues ---------- */
 const vues = {
   accueil() {
-    const s = synth(), l = toutes(ui.mois), passe = ui.mois < C.moisDe(ui.jour), gens = [S.moi, C.autre(S.moi)];
-    const epargne = s.apres - s.depenses, al = alertes(ui.mois);
+    const s = synth(), l = toutes(ui.mois), passe = ui.mois < C.moisDe(ui.jour), al = alertes(ui.mois);
     // Ce qui resterait si chaque ligne des deux budgets était dépensée en entier.
-    const fin = epargne - C.somme(gens.flatMap(x => budgetDe(x).l), c => Math.max(0, c.b - c.d));
-    const R = net(s.revenus, ...gens.map(x => s.reg.inc[x] || 0)), H = net(...s.charges.map(c => c.m)), T = net(s.apres, s.depenses, epargne);
-    const p = C.postes(S.docs, S.moi, ui.mois), ou3 = [...new Set(Object.keys(p).filter(k => k !== '#charges').sort((x, y) => p[y] - p[x]).map(nomPoste))];
+    const fin = s.mis - C.somme(gens().flatMap(x => budgetDe(x).l), c => Math.max(0, c.b - c.d));
+    const R = net(s.revenus, ...gens().map(x => s.reg.inc[x] || 0)), H = net(...s.charges.map(c => c.m), s.verser.a), T = net(s.apres, s.depenses, s.mis, s.apresDe.a, s.epargneDe.a);
+    const p = C.postes(S.docs, S.moi, ui.mois), ou3 = [...new Set(Object.keys(p).filter(k => k[0] !== '#').sort((x, y) => p[y] - p[x]).map(nomPoste))];
     const quoi = !ou3.length ? 'Aucune dépense ce mois-ci' : ou3.length < 4 ? ou3.join(', ') : `${ou3.slice(0, 3).join(', ')} et ${ou3.length - 3} autre${ou3.length > 4 ? 's' : ''}`;
-    return `<div class="acc">${moisNav('h1')}
+    // Trois groupes de charges : les communes, les miennes, celles de l'autre. Chacun se replie.
+    const groupe = x => {
+      const c = C.chargesDe(s.charges, x), n = x === 'j' ? '<span>Communes</span>' : N(x), ouvert = !plis()[x];
+      if (!c.length) return `<div class="grp"><button class="op" data-a="charge" data-x="+${x}"><b>${n}</b><span class="lien">Ajouter</span></button></div>`;
+      return `<div class="grp"><button class="op" data-a="plier" data-x="${x}" aria-expanded="${ouvert}"><b>${n}${icone(ouvert ? 'plie' : 'droite')}</b><b>${H(C.somme(c, y => y.m))}</b></button>
+        ${ouvert ? `<ul>${c.map(y => op(esc(y.n) + (x === 'j' && y.p !== 'j' ? ` <small>payée par ${esc(nom(y.p))}</small>` : ''), H(y.m), `data-a="charge" data-x="${esc(y.id)}"`)).join('')}</ul>${x === 'j' && s.verser.a + s.verser.b ? `<p class="note">À verser sur le compte joint</p>${chacun(s.verser, H)}` : ''}` : ''}</div>`;
+    };
+    return `${tete('Accueil', '', `<button class="roue" data-a="vue" data-x="reglages" aria-label="Réglages">${icone('reglages')}</button>`)}${sousTete(moisNav())}${page(`
       <section id="revenus">${tete2('Revenus', R(s.revenus), `<button data-a="revenus" aria-label="Modifier les revenus">${icone('crayon')}</button>`)}
-        <ul>${gens.map(x => op(esc(nom(x)), R(s.reg.inc[x] || 0), 'data-a="revenus"')).join('')}</ul></section>
-      <section id="charges">${tete2('Charges fixes', H(s.tCharges), `<button data-a="charge" aria-label="Ajouter une charge fixe">${icone('plus')}</button>`)}
-        <ul>${s.charges.map(c => op(esc(c.n), H(c.m), `data-a="charge" data-x="${esc(c.id)}"`)).join('') || '<li class="note">Loyer, électricité, abonnements : ajoute-les ici.</li>'}</ul></section>
-      <div class="t2 apres"><h2>Reste après charges</h2><b${s.apres < 0 ? ' class="plein"' : ''}>${T(s.apres)}</b></div>
-      <section><button id="autres" data-a="vue" data-x="budget">${tete2('Autres catégories', T(s.depenses))}<p class="note">${esc(quoi)}</p>${al.map(x => `<p class="${x.n}">${esc(x.c.n)} à ${Math.floor(x.d * 100 / x.b)} % de ton budget</p>`).join('')}</button></section>
-      <section class="epar"><div class="t2"><h2>${epargne < 0 ? 'Il manque' : passe ? 'Épargné' : 'Épargne'}</h2><b class="gros${epargne < 0 ? ' plein' : ''}">${T(Math.abs(epargne))}</b></div>
-        ${passe || epargne < 0 || fin === epargne ? '' : `<p class="note">${fin < 0 ? `Vos budgets dépassent de ${E(-fin, { rond: true })} ce que vous avez.` : `${E(fin, { rond: true })} si vous dépensez tous vos budgets`}</p>`}</section>
-      <section class="histo"><div class="t2"><h2>Dernières dépenses</h2><button class="lien" data-a="vue" data-x="depenses">Toutes</button></div>
-        ${l.length ? `<ul>${l.slice(0, 8).map(e => { const c = catDe(e); return `<li><button class="lig" data-a="depense" data-x="${esc(e.id)}">${icone(c.ic)}<span><b>${esc(e.n || c.n)}</b><small>${esc(nom(e.p))}, ${jourCourt.format(dt(e.d))}</small></span><span class="m">${E(e.m)}</span></button></li>`; }).join('')}</ul>` : '<p class="note">Le bouton + ajoute une première dépense.</p>'}</section>
-      ${S.code ? `<p class="invite">${esc(nom('b'))} n’a pas encore rejoint le budget. <button class="lien" data-a="inviter">Inviter</button></p>` : ''}</div>`;
+        <ul>${gens().map(x => op(N(x), R(s.reg.inc[x] || 0), 'data-a="revenus"')).join('')}</ul></section>
+      <section id="charges">${tete2('Charges fixes', H(s.tCharges), `<button data-a="charge" aria-label="Ajouter une charge fixe">${icone('plus')}</button>`)}${['j', ...gens()].map(groupe).join('')}</section>
+      <div class="apres"><div class="t2"><h2>Reste après charges</h2><b${s.apres < 0 ? ' class="plein"' : ''}>${s.apres < 0 ? 'manque ' : ''}${T(Math.abs(s.apres))}</b></div>${chacun(s.apresDe, T)}</div>
+      <section><button id="autres" data-a="vue" data-x="depenses">${tete2('Dépenses', T(s.depenses))}<p class="note">${esc(quoi)}</p>${al.map(x => `<p class="${x.n}">${esc(x.c.n)} à ${Math.floor(x.d * 100 / x.b)} % de ton budget</p>`).join('')}</button></section>
+      <section class="epar"><div class="t2"><h2>${s.mis < 0 ? 'Il manque' : passe ? 'Épargné' : 'Épargne'}</h2><b class="gros${s.mis < 0 ? ' plein' : ''}">${T(Math.abs(s.mis))}</b></div>${chacun(s.epargneDe, T)}
+        ${passe || s.mis < 0 || fin === s.mis ? '' : `<p class="note">${fin < 0 ? `Vos budgets dépassent de ${E(-fin, { rond: true })} ce que vous avez.` : `${E(fin, { rond: true })} si vous dépensez tous vos budgets`}</p>`}</section>
+      <section class="histo"><div class="t2"><h2>Dernières dépenses</h2>${l.length ? '<button class="lien" data-a="vue" data-x="depenses">Toutes</button>' : ''}</div>
+        ${l.length ? `<ul>${l.slice(0, 5).map(e => ligne(e, true)).join('')}</ul>` : '<p class="note">Le bouton + ajoute une première dépense.</p>'}</section>
+      <section><ul>${aller(`Bilan ${esc(deMois(ui.mois))}`, `Comparé à ${esc(moisSeul(C.decaler(ui.mois, -1)))}`, `data-a="bilan" data-x="${ui.mois}"`, 'bilan')}</ul></section>
+      ${S.code ? `<p class="invite">${esc(nom('b'))} n’a pas encore rejoint le budget. <button class="lien" data-a="inviter">Inviter</button></p>` : ''}`)}`;
   },
 
   depenses() {
-    const f = e => ui.filtre === 'tout' || e.p === ui.filtre, l = toutes(ui.mois).filter(f), masq = C.masque(S.docs, S.moi, C.autre(S.moi), ui.mois);
+    const lui = C.autre(S.moi), q = ui.filtre, l = toutes(ui.mois).filter(e => q === 'tout' || (q === 'part' ? !e.perso : e.p === q));
+    const masq = q === 'tout' || q === lui ? C.masque(S.docs, S.moi, lui, ui.mois) : 0;
     let j = '';
-    return `${tete('Dépenses', 'plus')}<section class="bloc" style="padding-top:0">${moisNav()}
-      <div class="seg">${[['tout', 'Toutes'], [S.moi, nom(S.moi)], [C.autre(S.moi), nom(C.autre(S.moi))]].map(([k, t]) => `<button data-a="filtre" data-x="${k}" aria-pressed="${ui.filtre === k}">${esc(t)}</button>`).join('')}</div>
-      <ul class="lignes">${l.map(e => (e.d !== j ? `<li class="jour">${jourTxt(j = e.d)}</li>` : '') + ligne(e)).join('') || '<li class="vide">Aucune dépense ce mois-ci.</li>'}</ul>
-      ${masq && ui.filtre !== S.moi ? `<p class="note">Et ${E(masq)} de dépenses perso cachées ${esc(deNom(C.autre(S.moi)))}, sans détail.</p>` : ''}
-      <button class="btn s l" style="margin-top:16px" data-a="export" data-x="mois">${icone('export')}Exporter ce mois en CSV</button></section>`;
+    return `${tete('Dépenses')}${sousTete(moisNav(), `<div class="seg">${[['tout', 'Toutes'], ['part', 'Partagées'], [S.moi, nom(S.moi)], [lui, nom(lui)]].map(([k, t]) => `<button data-a="filtre" data-x="${k}" aria-pressed="${q === k}">${esc(t)}</button>`).join('')}</div>`)}${page(
+      q === 'part' ? quiPaie() : '',
+      `<section id="liste">${tete2(q === 'part' ? 'Achats partagés' : q === 'tout' ? 'Total' : `Payé par ${esc(nom(q))}`, E(C.somme(l, e => e.m) + masq))}
+        <ul>${l.map(e => (e.d !== j ? `<li class="jour">${jourTxt(j = e.d)}</li>` : '') + ligne(e)).join('') || `<li class="note">${masq ? '' : 'Aucune dépense ce mois-ci. Le bouton + en ajoute une.'}</li>`}</ul>
+        ${masq ? `<p class="note">Avec ${E(masq)} de dépenses perso cachées ${esc(deNom(lui))}, sans détail.</p>` : ''}</section>`,
+      l.length ? `<button class="btn s l" data-a="export" data-x="mois">${icone('export')}Exporter ${esc(moisSeul(ui.mois))}</button>` : '')}`;
   },
 
   budget() {
@@ -145,92 +154,79 @@ const vues = {
       ${mien ? `<button class="btn l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button>` : `<p class="note" style="padding:0 18px">C’est à ${esc(nom(x))} de modifier ses propres catégories. Celles qui sont partagées se règlent à deux.</p>`}</div>`;
   },
 
-  qui() {
-    const tout = C.payes(S.docs, ui.mois, ui.jour), par = C.parCategorie(tout), cs = Object.keys(par).sort((u, v) => par[v] - par[u]), f = cs.includes(ui.qui) ? ui.qui : 'tout';
-    const lib = k => k === '#charges' ? 'Charges fixes' : cat(k).n, l = tout.filter(e => f === 'tout' || e.c === f), t = C.parPersonne(l), ec = t.a - t.b, s = synth();
-    const nb = x => { const n = l.filter(e => e.p === x).length; return n > 1 ? `${n} paiements` : n ? '1 paiement' : 'aucun paiement'; };
-    return `${tete('Qui a payé quoi')}<section class="bloc" style="padding-top:0">${moisNav()}
-      ${cs.length > 1 ? `<div class="puces">${['tout', ...cs].map(k => `<button data-a="qui" data-x="${esc(k)}" aria-pressed="${k === f}">${k === 'tout' ? 'Tout' : esc(lib(k))}</button>`).join('')}</div>` : ''}</section>
-    <section class="deux" style="margin-top:12px">${SLOTS.map(x => `<div>${esc(nom(x))} a payé<strong>${E(t[x])}</strong><small>${nb(x)}</small></div>`).join('')}</section>
-    <section class="bloc" style="padding-top:14px"><p style="font-size:18px">${!l.length ? 'Aucune dépense partagée payée avec vos comptes ce mois-ci.' : ec ? `${N(ec > 0 ? 'a' : 'b')} a payé <b>${E(Math.abs(ec))}</b> de plus.` : 'Vous avez payé autant l’un que l’autre.'}</p>
-      ${f === 'tout' && cs.length > 1 ? `<table style="margin-top:8px"><tr><th></th>${SLOTS.map(x => `<th>${N(x)}</th>`).join('')}</tr>${cs.map(k => [k, C.parPersonne(tout.filter(e => e.c === k))]).sort((u, v) => v[1].a + v[1].b - u[1].a - u[1].b).map(([k, v]) => `<tr><td>${esc(lib(k))}</td><td>${E(v.a)}</td><td>${E(v.b)}</td></tr>`).join('')}</table>` : ''}</section>
-    ${l.length ? `<section class="bloc"><h2>${f === 'tout' ? 'Paiements' : esc(lib(f))} ${esc(deMois(ui.mois))}</h2><ul class="lignes">${l.map(e => `<li><button class="lig" data-a="${e.charge ? 'charge' : 'depense'}" data-x="${esc(e.id)}"><span class="date ${e.p}">${e.charge ? icone('charges') : quantieme(e.d)}</span><span><b>${esc(e.n || lib(e.c))}</b><small>${N(e.p)}${e.n ? ' · ' + esc(lib(e.c)) : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`).join('')}</ul></section>` : ''}
-    <section class="bloc"><h2>À verser sur le compte joint <button class="lien" data-a="vue" data-x="charges">Charges</button></h2>
-      ${s.verser.a + s.verser.b ? `<p style="font-size:18px">${N('a')} <b>${E(s.verser.a)}</b> et ${N('b')} <b>${E(s.verser.b)}</b></p><p class="note">Le total des charges fixes ${esc(deMois(ui.mois))} payées par le compte joint : loyer, énergie, assurances, abonnements…</p>` : '<p class="note">Ajoute vos charges fixes pour calculer le virement de début de mois.</p>'}</section>`;
-  },
-
-  plus() {
-    const it = [['depenses', 'liste', 'Toutes les dépenses', 'Modifier, supprimer, exporter'], ['charges', 'charges', 'Charges fixes', `${E(synth().tCharges)} ce mois-ci`],
-      ['epargne', 'epargne', 'Objectifs d’épargne', 'Progression et mensualité'], ['bilan', 'bilan', 'Bilan mensuel', 'Comparé au mois précédent'],
-      ['#revenus', 'banque', 'Revenus et compte joint', 'Salaires et part de chacun'], ['categories', 'cat', 'Catégories', 'Ajouter, partager, changer l’ordre'], ['compte', 'reglages', 'Compte et données', 'Prénoms, invitation, export complet']];
-    return `${tete('Plus')}<section class="bloc" style="padding-top:4px"><ul class="lignes">${it.map(([v, i, t, d]) => `<li><button class="lig" data-a="${v[0] === '#' ? v.slice(1) : 'vue'}" data-x="${v}"><span class="rond">${icone(i)}</span><span><b>${t}</b><small>${d}</small></span>${icone('droite')}</button></li>`).join('')}</ul></section>`;
-  },
-
-  charges() {
-    const s = synth();
-    return `${tete('Charges fixes', 'plus')}<section class="bloc" style="padding-top:0">${moisNav()}
-      <p style="font-size:19px"><b>${E(s.tCharges)}</b> par mois, il reste <b>${E(s.apres)}</b></p>
-      ${s.verser.a + s.verser.b ? `<p class="note">À verser sur le compte joint : ${N('a')} ${E(s.verser.a)}, ${N('b')} ${E(s.verser.b)}.</p>` : ''}
-      <ul class="lignes">${s.charges.map(c => ligneCharge(c)).join('') || '<li class="vide">Aucune charge fixe ce mois-ci.</li>'}</ul>
-      <button class="btn l" style="margin-top:12px" data-a="charge">${icone('plus')}Ajouter une charge</button></section>`;
-  },
-
   epargne() {
-    const cour = C.moisDe(ui.jour), l = Object.entries(S.docs.shared.objectifs?.e || {});
-    return `${tete('Objectifs d’épargne', 'plus')}<section class="bloc" style="padding-top:4px"><ul class="lignes">${l.map(([i, o]) => {
-      const s = C.objectif(o, cour), pc = Math.min(100, s.total * 100 / o.t);
-      return `<li style="padding:14px 0"><button class="bud" style="padding:0" data-a="objectif" data-x="${esc(i)}"><span class="h" style="font-size:19px"><span>${esc(o.n)}</span><span>${Math.floor(pc)} %</span></span>
-        <span class="jauge" style="display:block"><i class="sa" style="width:${pc}%"></i></span><span class="f"><span>${E(s.total)} sur ${E(o.t, { rond: true })}</span><span>${o.f ? 'pour ' + esc(moisTxt(o.f)) : 'sans date'}</span></span></button>
-        <p style="margin:8px 0">${s.manque === 0 ? 'Objectif atteint.' : o.f ? `<b>${E(s.requis)}</b> à mettre de côté ce mois-ci${s.verse ? `, dont ${E(s.verse)} déjà versés` : ''}.` : `Il manque ${E(s.manque)}. Ajoute une date pour calculer la mensualité.`}</p>
-        <button class="btn s p" data-a="verser" data-x="${esc(i)}">${icone('plus')}Verser</button></li>`;
-    }).join('') || '<li class="vide">Un voyage, un matelas de sécurité, un canapé ? Crée un premier objectif : l’app calcule la somme à mettre de côté chaque mois et la retire du reste à dépenser.</li>'}</ul>
-      <button class="btn l" style="margin-top:12px" data-a="objectif">${icone('plus')}Nouvel objectif</button></section>`;
+    const cour = C.moisDe(ui.jour), s = synth(cour), l = Object.entries(S.docs.shared.objectifs?.e || {}), prevu = s.epargne.total, T = net(s.mis, s.epargneDe.a);
+    // Les mois précédents, depuis la première dépense saisie.
+    const debut = [S.docs.shared, S.docs.priv, ...SLOTS.map(x => S.docs.visible[x])].flatMap(d => Object.keys(d).filter(k => k.startsWith('m-') && (d[k].hidden || Object.keys(d[k].e || {}).length)).map(k => k.slice(2))).sort()[0] || cour, avant = [];
+    for (let m = C.decaler(cour, -1); m >= debut && avant.length < 12; m = C.decaler(m, -1)) avant.push(m);
+    return `${tete('Épargne')}${page(
+      `<section class="epar"><div class="t2"><h2>${s.mis < 0 ? 'Il manque' : maj1(esc(moisSeul(cour)))}</h2><b class="gros${s.mis < 0 ? ' plein' : ''}">${T(Math.abs(s.mis))}</b></div>${chacun(s.epargneDe, T)}
+        <p class="note">${prevu ? `Dont ${E(prevu, { rond: true })} pour vos objectifs` : 'Ce qui reste après les charges et les dépenses'}</p></section>`,
+      `<section id="objectifs"><div class="t2"><h2>Objectifs</h2></div><ul>${l.map(([i, o]) => {
+        const v = C.objectif(o, cour), pc = Math.min(100, v.total * 100 / o.t);
+        return `<li class="obj"><button class="bud" data-a="objectif" data-x="${esc(i)}"><span class="h"><span>${esc(o.n)}</span><span>${Math.floor(pc)} %</span></span>
+          <span class="jauge" style="display:block"><i class="sa" style="width:${pc}%"></i></span><span class="f"><span>${E(v.total, { rond: true })} sur ${E(o.t, { rond: true })}</span><span>${o.f ? 'pour ' + esc(moisTxt(o.f)) : ''}</span></span></button>
+          <div class="inter"><span class="note">${v.manque === 0 ? 'Objectif atteint' : o.f ? (v.verse >= v.requis ? `C’est fait pour ${esc(moisSeul(cour))}` : `${E(v.requis - v.verse)} à verser en ${esc(moisSeul(cour))}`) : `Il manque ${E(v.manque, { rond: true })}`}</span><button class="btn s p" data-a="verser" data-x="${esc(i)}">Verser</button></div></li>`;
+      }).join('') || '<li class="note">Vacances, canapé, matelas de sécurité : ajoute un objectif, l’app calcule combien verser chaque mois.</li>'}</ul></section>`,
+      `<button class="btn l" data-a="objectif">${icone('plus')}Ajouter un objectif</button>`,
+      avant.length ? `<section id="avant"><div class="t2"><h2>Mois précédents</h2></div><ul>${avant.map(m => { const x = synth(m).mis; return op(esc(maj1(moisTxt(m))), x < 0 ? `<span class="plein">manque ${E(-x)}</span>` : E(x), `data-a="bilan" data-x="${m}"`); }).join('')}</ul></section>` : '')}`;
   },
 
   bilan() {
-    const p = C.decaler(ui.mois, -1), x = synth(), y = synth(p), cour = ui.mois === C.moisDe(ui.jour);
-    const px = C.postes(S.docs, S.moi, ui.mois), py = C.postes(S.docs, S.moi, p);
-    const lib = k => k === '#charges' ? 'Charges fixes' : nomPoste(k) + (k[2] === 'c' ? '' : ` (${nom(k[0])})`);
-    const tri = Object.entries(px).sort((u, v) => v[1] - u[1]), tot = C.somme(tri, v => v[1]), max = tri[0]?.[1] || 1;
-    const dif = (u, v) => u === v ? '=' : E(u - v, { signe: true });
-    const li = (t, u, v, c = '') => `<tr class="${c}"><td>${t}</td><td>${E(v)}</td><td>${E(u)}</td><td>${dif(u, v)}</td></tr>`;
-    const tx = x.depenses + x.tCharges, ty = y.depenses + y.tCharges, ec = tx - ty;
-    return `${tete('Bilan mensuel', 'plus')}<section class="bloc" style="padding-top:0">${moisNav()}
-      <p style="font-size:24px;line-height:1.25;font-weight:650;margin:4px 0">${!ty ? `${E(tx)} dépensés, charges comprises.` : ec === 0 ? `Autant dépensé qu’en ${moisSeul(p)}.` : `${E(Math.abs(ec))} de ${ec > 0 ? 'plus' : 'moins'} qu’en ${moisSeul(p)}.`}</p>
-      ${cour ? '<p class="note">Le mois est encore en cours : les chiffres vont évoluer.</p>' : ''}</section>
-    <section class="bloc"><h2>Les 3 plus gros postes</h2><ul class="podium">${tri.slice(0, 3).map(([k, v]) => `<li><div class="h"><span>${esc(lib(k))}</span><span>${E(v)}</span></div><div class="jauge"><i style="width:${v * 100 / max}%"></i></div><p class="note">${Math.round(v * 100 / tot)} % des dépenses</p></li>`).join('') || '<li class="vide">Aucune dépense ce mois-ci.</li>'}</ul></section>
-    <section class="bloc"><h2>Mois par mois</h2><table style="font-size:14px"><tr><th></th><th>${maj1(moisSeul(p))}</th><th>${maj1(moisSeul(ui.mois))}</th><th>Écart</th></tr>
-      ${li('Revenus', x.revenus, y.revenus)}${[...new Set([...Object.keys(px), ...Object.keys(py)])].sort((u, v) => (px[v] || 0) - (px[u] || 0)).map(k => li(esc(lib(k)), px[k] || 0, py[k] || 0)).join('')}${li('Épargne', x.apres - x.depenses, y.apres - y.depenses, 't')}</table></section>`;
+    const p = C.decaler(ui.mois, -1), x = synth(), y = synth(p), px = C.postes(S.docs, S.moi, ui.mois), py = C.postes(S.docs, S.moi, p);
+    const lib = k => k[0] === '#' || k[2] === 'c' ? nomPoste(k) : `${nomPoste(k)} (${nom(k[0])})`;
+    const l = [...new Set([...Object.keys(px), ...Object.keys(py)])].map(k => ({ k, u: px[k] || 0, v: py[k] || 0 })).sort((a, b) => b.u - a.u || b.v - a.v), max = l[0]?.u || 1;
+    const tx = x.depenses + x.tCharges, ty = y.depenses + y.tCharges;
+    const dif = (u, v) => u === v ? `Comme en ${moisSeul(p)}` : `${E(Math.abs(u - v))} de ${u > v ? 'plus' : 'moins'}`;
+    const rang = (t, u, v) => `<li class="op"><span>${t}<small>${dif(u, v)}</small></span><b>${E(u)}</b></li>`;
+    return `${tete('Bilan', ui.retour)}${sousTete(moisNav())}${page(
+      `<section>${tete2('Dépenses et charges', E(tx))}<p>${ty ? (tx === ty ? `Autant qu’en ${esc(moisSeul(p))}` : `${E(Math.abs(tx - ty))} de ${tx > ty ? 'plus' : 'moins'} qu’en ${esc(moisSeul(p))}`) : `Rien de saisi en ${esc(moisSeul(p))}`}</p>${ui.mois === C.moisDe(ui.jour) ? '<p class="note">Le mois est encore en cours.</p>' : ''}</section>`,
+      l.length ? `<section id="postes"><div class="t2"><h2>Où est parti l’argent</h2></div><ul>${l.map(({ k, u, v }) => `<li class="poste"><div><span>${esc(lib(k))}</span><b>${E(u)}</b></div><div class="jauge"><i style="width:${u * 100 / max}%"></i></div><small>${dif(u, v)}</small></li>`).join('')}</ul></section>` : '',
+      `<section id="solde"><ul>${rang('Revenus', x.revenus, y.revenus)}${rang('Épargne', x.mis, y.mis)}</ul></section>`)}`;
   },
 
   categories() {
     const l = lignesDe(S.moi), off = lignesDe(S.moi, true).filter(c => c.off);
-    return `${tete('Mes catégories', 'plus')}<section class="bloc" style="padding-top:4px"><p class="note">Touche une catégorie pour la modifier, la partager ou la supprimer. Les flèches changent sa place dans ta liste.</p>
-      <ul class="lignes">${l.map((c, i) => `<li class="rangee"><button class="lig" data-a="categorie" data-x="${esc(c.k)}"><span class="rond">${icone(c.ic)}</span><span><b>${esc(c.n)}</b>${c.part ? '<small>partagée</small>' : ''}</span></button>
-        <button class="fl" data-a="monter" data-x="${esc(c.k)}" aria-label="Monter ${esc(c.n)}" ${i ? '' : 'disabled'}>${icone('haut')}</button><button class="fl" data-a="descendre" data-x="${esc(c.k)}" aria-label="Descendre ${esc(c.n)}" ${i < l.length - 1 ? '' : 'disabled'}>${icone('bas')}</button></li>`).join('')}</ul>
-      <button class="btn l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button></section>
-    ${off.length ? `<section class="bloc"><h2>Supprimées</h2><ul class="lignes">${off.map(c => `<li class="inter"><span class="note">${esc(c.n)}${c.part ? ' (partagée)' : ''}</span><button class="lien" data-a="remettre" data-x="${esc(c.k)}">Remettre</button></li>`).join('')}</ul></section>` : ''}`;
+    return `${tete('Mes catégories', 'reglages')}${page(
+      `<section><p class="note">Touche une catégorie pour la modifier, les flèches pour changer l’ordre de ta liste.</p>
+        <ul>${l.map((c, i) => `<li class="rangee"><button class="lig" data-a="categorie" data-x="${esc(c.k)}">${icone(c.ic)}<span><b>${esc(c.n)}</b>${c.part ? '<small>partagée</small>' : ''}</span></button>
+        <button class="fl" data-a="monter" data-x="${esc(c.k)}" aria-label="Monter ${esc(c.n)}" ${i ? '' : 'disabled'}>${icone('haut')}</button><button class="fl" data-a="descendre" data-x="${esc(c.k)}" aria-label="Descendre ${esc(c.n)}" ${i < l.length - 1 ? '' : 'disabled'}>${icone('bas')}</button></li>`).join('')}</ul></section>`,
+      `<button class="btn l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button>`,
+      off.length ? `<section><div class="t2"><h2>Supprimées</h2></div><ul>${off.map(c => `<li class="inter"><span class="note">${esc(c.n)}${c.part ? ' (partagée)' : ''}</span><button class="lien" data-a="remettre" data-x="${esc(c.k)}">Remettre</button></li>`).join('')}</ul></section>` : '')}`;
   },
 
-  compte() {
-    return `${tete('Compte et données', 'plus')}<section class="bloc" style="padding-top:4px;display:grid;gap:12px">
-      ${S.demo ? '<p class="note">Démonstration : rien n’est envoyé, tout reste sur cet appareil.</p>' : `<p>Connecté avec ${esc(S.email)}.<br><span class="note">${etatSynchro()}</span></p>`}
-      ${S.code ? `<button class="btn l" data-a="inviter">Inviter ${esc(nom('b'))}</button>` : ''}
-      <button class="btn s l" data-a="prenoms">Changer les prénoms</button>
-      <button class="btn s l" data-a="export" data-x="tout">${icone('export')}Exporter tout l’historique en CSV</button>
-      ${S.demo ? '<button class="btn s l" data-a="reinit">Remettre les données de démonstration</button>' : `<button class="btn d l" data-a="sortir">${icone('sortir')}Se déconnecter</button>`}</section>`;
+  reglages() {
+    const s = synth(), bp = s.reg.bp / 100, pour = x => x === 'a' ? bp : 100 - bp;
+    return `${tete('Réglages', 'accueil')}${page(
+      S.code ? `<section><ul>${aller(`Inviter ${esc(nom('b'))}`, 'Lui donner le code pour rejoindre le budget', 'data-a="inviter"', 'joint')}</ul></section>` : '',
+      `<section><ul>${aller('Revenus', `${E(s.revenus, { rond: true })} à deux`, 'data-a="revenus"', 'banque')}
+        ${aller('Partage des charges communes', gens().map(x => `${esc(nom(x))} ${pour(x)} %`).join(', '), 'data-a="partcharges"', 'equilibre')}
+        ${aller('Mes catégories', 'Changer l’ordre, remettre une catégorie', 'data-a="vue" data-x="categories"', 'cat')}
+        ${aller('Prénoms', gens().map(x => esc(nom(x))).join(' et '), 'data-a="prenoms"', 'joint')}
+        ${aller('Exporter tout l’historique', 'Un fichier pour Numbers ou Excel', 'data-a="export" data-x="tout"', 'export')}</ul></section>`,
+      S.demo ? `<section><p class="note">Démonstration : rien n’est envoyé, tout reste sur cet appareil.</p></section><button class="btn s l" data-a="reinit">Remettre les données de démonstration</button>`
+        : `<section><p>${esc(S.email)}</p><p class="note">${etatSynchro()}</p></section><button class="btn d l" data-a="sortir">${icone('sortir')}Se déconnecter</button>`)}`;
   },
 };
 const etatSynchro = () => S.horsLigne ? (S.attente ? 'Hors ligne : tes ajouts partiront dès le retour du réseau.' : 'Hors ligne : dernières données connues.') : S.attente ? 'Synchronisation en cours…' : 'Synchronisé.';
-const ligneCharge = c => `<li><button class="lig" data-a="charge" data-x="${esc(c.id)}"><span class="rond">${icone('charges')}</span><span><b>${esc(c.n)}</b><small>${N(c.p)}</small></span><span class="m">${E(c.m)}</span></button></li>`;
+// Groupes de charges repliés sur ce téléphone.
+const plis = () => { try { return JSON.parse(localStorage.getItem('budget-plis')) || {}; } catch { return {}; } };
+// Achats partagés et charges communes réglés avec le compte de l'un ou de l'autre.
+function quiPaie() {
+  const tout = C.payes(S.docs, ui.mois, ui.jour), t = C.parPersonne(tout), ec = t.a - t.b, g = gens(), lib = k => k === '#charges' ? 'Charges communes' : cat(k).n;
+  const joint = C.somme(C.communes(S.docs, ui.mois).filter(e => e.p === 'j'), e => e.m);
+  return `<section id="qui"><div class="t2"><h2>Qui a payé quoi</h2></div>${!tout.length ? '<p class="note">Rien de partagé payé avec vos comptes ce mois-ci.</p>' : `<p>${ec ? `${N(ec > 0 ? 'a' : 'b')} a payé <b>${E(Math.abs(ec))}</b> de plus.` : 'Vous avez payé autant l’un que l’autre.'}</p>
+    <table><tr><th></th>${g.map(x => `<th>${N(x)}</th>`).join('')}</tr>${[...new Set(tout.map(e => e.c))].map(k => [k, C.parPersonne(tout.filter(e => e.c === k))]).sort((u, v) => v[1].a + v[1].b - u[1].a - u[1].b).map(([k, v]) => `<tr><td>${esc(lib(k))}</td>${g.map(x => `<td>${E(v[x])}</td>`).join('')}</tr>`).join('')}<tr class="t"><td>Total</td>${g.map(x => `<td>${E(t[x])}</td>`).join('')}</tr></table>`}
+    ${joint ? `<p class="note">Le compte joint a aussi payé ${E(joint)}.</p>` : ''}</section>`;
+}
 
 /* ---------- Arbre du budget ---------- */
 const segBudget = () => `<div class="seg">${[[S.moi, nom(S.moi)], [C.autre(S.moi), nom(C.autre(S.moi))], ['arbre', 'Arbre']].map(([k, t]) => `<button data-a="budget" data-x="${k}" aria-pressed="${ui.budget === k}">${esc(t)}</button>`).join('')}</div>`;
-const GROUPES = { charges: 'Charges fixes', commun: 'Compte joint', epargne: 'Épargne' }, groupe = k => GROUPES[k] || nom(k);
+const GROUPES = { charges: 'Charges communes', commun: 'Compte joint', epargne: 'Épargne' }, groupe = k => GROUPES[k] || (k.startsWith('ch-') ? `Charges ${nom(k.slice(3))}` : nom(k));
 function dessinerArbre() {
   const t = C.arbre(S.docs, S.moi, ui.mois, ui.jour);
   if (!t.revenus) return `<p class="vide" style="margin-top:14px">Indique vos revenus ${esc(deMois(ui.mois))} pour voir où part l’argent.</p><button class="btn l" data-a="revenus">Indiquer nos revenus</button>`;
-  const W = Math.min(innerWidth, 560) - 40, L = 8, X = [0, Math.round(W * .3), Math.round(W * .64)], MIN = 40, k = 330 / t.total;
+  const W = Math.min(innerWidth, 560) - 40, L = 8, X = [0, Math.round(W * .27), Math.round(W * .65)], MIN = 40, k = 330 / t.total;
   const lib = x => x.n || (x.k.includes('|') ? nomPoste(x.k) : x.k === 'r:' ? 'Reste' : nom(x.k.slice(2)));
   // Colonne de droite : une place d'au moins 40 px par poste, pour que chaque nom reste lisible.
   let y = 0;
@@ -245,14 +241,14 @@ function dessinerArbre() {
   let r = '', b = '', mots = '', bs = 0, choisi = null;
   for (const x of t.sources) { const h = x.m * k, c = x.k === 'trop' ? '--plein' : `--${x.k}-f`; b += barre(X[0], ys, h, c); x.c = ys + h / 2; bs = Math.max(x.c, bs + (bs ? MIN : 0)); mots += mot(X[0] + L + 6, bs, X[1] - L - 10, x.k === 'trop' ? 'Dépassement' : nom(x.k), x.m); ys += h + 2; }
   for (const x of g) {
-    const c = '--g-' + x.k, dans = ui.feuille === x.k || x.f.some(e => ui.feuille === e.k), libre = !ui.feuille;
-    if (ui.feuille === x.k) choisi = [GROUPES[x.k] || `Dépenses ${deNom(x.k)}`, x.m];
+    const c = '--g-' + x.k.replace('ch-', ''), dans = ui.feuille === x.k || x.f.some(e => ui.feuille === e.k), libre = !ui.feuille;
+    if (ui.feuille === x.k) choisi = [GROUPES[x.k] || (x.k.startsWith('ch-') ? `Charges ${deNom(x.k.slice(3))}` : `Dépenses ${deNom(x.k)}`), x.m];
     r += ruban(X[0] + L, y0, x.m * k, X[1], x.y, x.h, c, libre || dans); y0 += x.m * k;
-    b += barre(X[1], x.y, x.h, c); mots += mot(X[1] + L + 6, x.haut + Math.max(x.h, MIN) / 2, X[2] - X[1] - L - 10, groupe(x.k), x.m, x.k);
+    b += barre(X[1], x.y, x.h, c); mots += mot(X[1] + L + 6, x.haut + Math.max(x.h, MIN) / 2, X[2] - X[1] - L - 7, groupe(x.k), x.m, x.k);
     let yg = x.y;
     for (const e of x.f) {
       const hg = x.h * e.m / x.m, ce = /^r:[ab]$/.test(e.k) ? `--${e.k[2]}-f` : c;
-      if (ui.feuille === e.k) choisi = [/^r:[ab]$/.test(e.k) ? `Épargne ${deNom(e.k[2])}` : GROUPES[x.k] ? lib(e) : `${lib(e)}, ${nom(x.k)}`, e.m];
+      if (ui.feuille === e.k) choisi = [/^r:[ab]$/.test(e.k) ? `Épargne ${deNom(e.k[2])}` : GROUPES[x.k] ? lib(e) : `${lib(e)}, ${nom(x.k.replace('ch-', ''))}`, e.m];
       r += ruban(X[1] + L, yg, hg, X[2], e.y, e.h, c, libre || ui.feuille === x.k || ui.feuille === e.k); yg += hg;
       b += barre(X[2], e.y, e.h, ce); mots += mot(X[2] + L + 6, e.c, W - X[2] - L - 6, lib(e), e.m, e.k);
     }
@@ -300,8 +296,8 @@ function afficher() {
   ecran = '';
   const y = scrollY, act = document.activeElement, foc = act?.dataset?.a && app.contains(act) ? [act.dataset.a, act.dataset.x] : null;
   app.innerHTML = (S.demo ? `<div class="demo"><span>Démo : téléphone ${esc(deNom(S.moi))}</span><button data-a="telephone">Voir celui ${esc(deNom(C.autre(S.moi)))}</button></div>` : '') + vues[ui.vue]();
-  const parent = ['accueil', 'budget', 'qui'].includes(ui.vue) ? ui.vue : 'plus';
-  nav.innerHTML = [['accueil', 'accueil', 'Accueil'], ['budget', 'budget', 'Budget'], null, ['qui', 'joint', 'Qui paie'], ['plus', 'menu', 'Plus']].map(n => n
+  const parent = ui.vue === 'bilan' ? ui.retour : ['reglages', 'categories'].includes(ui.vue) ? 'accueil' : ui.vue;
+  nav.innerHTML = [['accueil', 'accueil', 'Accueil'], ['budget', 'budget', 'Budget'], null, ['depenses', 'liste', 'Dépenses'], ['epargne', 'epargne', 'Épargne']].map(n => n
     ? `<button data-a="vue" data-x="${n[0]}" ${parent === n[0] ? 'aria-current="page"' : ''}>${icone(n[1])}${n[2]}</button>`
     : `<button class="plus" data-a="depense" aria-label="Ajouter une dépense">${icone('plus')}</button>`).join('');
   scrollTo(0, y);
@@ -318,7 +314,8 @@ function ouvrir(titre, corps, classe = '') {
 }
 const fermer = () => { document.body.append(toast); if (feuille.open) feuille.close(); };
 feuille.addEventListener('click', e => { if (e.target === feuille || e.target.closest('[data-fermer]')) fermer(); });
-feuille.addEventListener('close', () => { document.body.append(toast); feuille.innerHTML = ''; });
+// L'événement arrive un peu après la fermeture : si une autre feuille s'est déjà ouverte, on n'y touche pas.
+feuille.addEventListener('close', () => { if (feuille.open) return; document.body.append(toast); feuille.innerHTML = ''; });
 const erreur = (f, t) => { const p = f.querySelector('.err:last-of-type') || f.querySelector('.err'); p.textContent = t; p.hidden = false; p.scrollIntoView({ block: 'nearest' }); };
 const valeur = c => C.euros(c).replace(/[^\d,−]/g, '');
 const chMontant = (n, l, v) => champ(n, l, `inputmode="decimal" placeholder="0,00" value="${v ? valeur(v) : ''}"`);
@@ -398,27 +395,41 @@ function feuilleDepense(e, pre) {
 
 function feuilleRevenus() {
   const r = C.reglagesDu(S.docs, ui.mois), m = ui.mois;
-  const f = ouvrir(`Revenus ${esc(deMois(m))}`, `<div class="cote">${chMontant('ra', `Net ${esc(deNom('a'))}`, r.inc.a)}${chMontant('rb', `Net ${esc(deNom('b'))}`, r.inc.b)}</div>
-    <label class="ch">Part de chacun sur le compte joint<input type="range" name="bp" min="0" max="100" step="1" value="${r.bp / 100}" style="border:0;padding:0"></label><p class="rep" style="font-size:18px;font-weight:650"></p>
-    <button type="button" class="btn s p" data-prorata>Au prorata des revenus</button>${portee(m)}<button class="btn l">Enregistrer</button>`);
-  const rep = () => { f.querySelector('.rep').innerHTML = `${N('a')} ${f.bp.value} % · ${N('b')} ${100 - f.bp.value} %`; };
-  f.bp.oninput = rep; rep();
-  f.querySelector('[data-prorata]').onclick = () => { const a = C.lireMontant(f.ra.value) || 0, b = C.lireMontant(f.rb.value) || 0; if (a + b) { f.bp.value = Math.round(a * 100 / (a + b)); rep(); } };
+  const f = ouvrir(`Revenus ${esc(deMois(m))}`, `<div class="cote">${gens().map(x => chMontant('r' + x, `Net ${esc(deNom(x))}`, r.inc[x])).join('')}</div>${portee(m)}<button class="btn l">Enregistrer</button>`);
   f.onsubmit = ev => {
     ev.preventDefault();
     const a = C.lireMontant(f.ra.value || '0'), b = C.lireMontant(f.rb.value || '0');
     if (a === null || b === null) return erreur(f, 'Un des revenus n’est pas un montant valable.');
-    const seul = seulement(f, m), bp = Number(f.bp.value) * 100; fermer();
-    ecrire([opReglages({ ...r, inc: { a, b }, bp }, m, seul)], 'Revenus et part de chacun enregistrés.');
+    const seul = seulement(f, m); fermer(); ecrire(opsReglages([[['inc'], { a, b }]], m, seul), 'Revenus enregistrés.');
   };
 }
+function feuillePartCharges() {
+  const m = ui.mois, s = synth(), t = s.verser.a + s.verser.b, mienne = (S.moi === 'a' ? s.reg.bp : 10000 - s.reg.bp) / 100, lui = C.autre(S.moi);
+  const f = ouvrir('Partage des charges communes', `<p class="note">Ce que chacun verse sur le compte joint pour les charges communes. Vos charges personnelles ne sont jamais partagées.</p>
+    <div class="parts"><p class="rep"></p><label class="ch">Ma part<input type="range" name="pc" min="0" max="100" step="1" value="${mienne}" style="border:0;padding:0"></label></div>
+    <div class="cote"><button type="button" class="btn s p" data-moitie>Moitié-moitié</button><button type="button" class="btn s p" data-prorata>Selon les revenus</button></div>${portee(m)}<button class="btn l">Enregistrer</button>`);
+  const bp = () => (S.moi === 'a' ? Number(f.pc.value) : 100 - f.pc.value) * 100;
+  const rep = () => { const q = C.partager(t, bp()), p = Number(f.pc.value); f.querySelector('.rep').innerHTML = [[S.moi, p], [lui, 100 - p]].map(([x, n]) => `<span>${N(x)} <b>${n} %</b>${t ? `<small class="note" style="display:block">${E(q[x], { rond: true })}</small>` : ''}</span>`).join(''); };
+  const mettre = v => { f.pc.value = v; rep(); }, inc = s.reg.inc, tot = s.revenus;
+  f.pc.oninput = rep; rep();
+  f.querySelector('[data-moitie]').onclick = () => mettre(50);
+  f.querySelector('[data-prorata]').onclick = () => tot ? mettre(Math.round(inc[S.moi] * 100 / tot)) : erreur(f, 'Indique d’abord vos revenus.');
+  f.onsubmit = ev => { ev.preventDefault(); const seul = seulement(f, m), v = bp(); fermer(); ecrire(opsReglages([[['bp'], v]], m, seul), 'Partage enregistré.'); };
+}
 
-
-function feuilleCharge(c) {
-  const m = ui.mois, v = c && S.docs.shared.charges.e[c.id].v, st = { p: c?.p || 'j' };
-  const f = ouvrir(c ? 'Modifier la charge' : 'Nouvelle charge fixe', `${champ('n', 'Nom', `maxlength="30" value="${esc(c?.n)}" placeholder="Électricité"`)}${chMontant('m', 'Montant par mois', c?.m)}
-    ${segm('p', payeurs(), st.p)}${portee(m)}<button class="btn l">Enregistrer</button>${c ? '<button type="button" class="btn d l" data-arret>Supprimer cette charge</button>' : ''}`);
-  brancherSeg(f, st);
+function feuilleCharge(c, pour) {
+  const m = ui.mois, v = c && S.docs.shared.charges.e[c.id].v, st = { o: c ? c.o || 'j' : pour || 'j', p: c && !c.o ? c.p : 'j' }, bp = C.reglagesDu(S.docs, m).bp;
+  const f = ouvrir(c ? 'Modifier la charge' : 'Nouvelle charge fixe', `<div><p class="ch">Cette charge est</p>${segm('o', [['j', 'Commune'], ...gens().map(x => [x, `À ${nom(x)}`, 'p' + x])], st.o)}</div>
+    ${champ('n', 'Nom', `maxlength="30" value="${esc(c?.n)}"`)}${chMontant('m', 'Montant par mois', c?.m)}
+    <div class="joint"><p class="ch">Payée avec</p>${segm('p', [['j', 'Compte joint', 'pj'], ...gens().map(x => [x, nom(x), 'p' + x])], st.p)}</div><p class="dite" aria-live="polite"></p>
+    ${portee(m)}<button class="btn l">Enregistrer</button>${c ? '<button type="button" class="btn d l" data-arret>Supprimer cette charge</button>' : ''}`);
+  const dite = () => {
+    const x = C.lireMontant(f.m.value) || 0, q = C.partager(x, bp), com = st.o === 'j';
+    f.n.placeholder = com ? 'Électricité' : 'Crédit, abonnement…'; f.querySelector('.joint').hidden = !com;
+    f.querySelector('.dite').innerHTML = !com ? `<span>Compte seulement pour ${N(st.o)}</span>` : st.p !== 'j' ? `<span>Sort en entier du compte ${esc(deNom(st.p))}</span>`
+      : gens().map(y => `<span>${N(y)} ${x ? E(q[y], { rond: true }) : (y === 'a' ? bp : 10000 - bp) / 100 + ' %'}</span>`).join('');
+  };
+  brancherSeg(f, st, dite); f.addEventListener('input', dite); dite();
   const poser = (cle, val, msg) => ecrire([{ doc: ['shared', 'charges'], champ: ['e', cle], val: Object.keys(val).length ? { v: val } : undefined }], msg);
   f.querySelector('[data-arret]')?.addEventListener('click', () => { const seul = seulement(f, m); fermer(); poser(c.id, C.changerDes(v, m, null, seul), `${c.n} supprimée ${seul ? 'en ' + moisSeul(m) : 'à partir ' + deMois(m)}.`); });
   f.onsubmit = ev => {
@@ -427,7 +438,7 @@ function feuilleCharge(c) {
     if (!n) return erreur(f, 'Donne un nom à la charge.');
     if (!x) return erreur(f, 'Indique un montant.');
     const seul = seulement(f, m); fermer();
-    poser(c?.id || id(), C.changerDes(v, m, { n, m: x, p: st.p }, seul), `${n} enregistrée.`);
+    poser(c?.id || id(), C.changerDes(v, m, st.o === 'j' ? { n, m: x, p: st.p } : { n, m: x, p: st.o, o: st.o }, seul), `${n} : ${st.o === 'j' ? 'charge commune' : `charge ${deNom(st.o)}`} enregistrée.`);
   };
 }
 
@@ -539,8 +550,7 @@ function feuilleCategorie(k) {
     if (bouge && memes.some(y => !y.off && y.part === part)) return erreur(f, 'Une autre catégorie porte déjà ce nom.');
     const cible = c && !bouge ? c.id : revient?.id || id(), seul = seulement(f, m); fermer();
     const ops = opsCat(part, cible, { n, ic: st.ic === 'cat' && revient ? revient.ic : st.ic, off: undefined });
-    ops.push(part ? opReglages({ ...r, bud: { ...r.bud, [cible]: x }, par: { ...r.par, [cible]: a } }, m, seul)
-      : { doc: FICHE(), champ: ['bud'], val: C.changerDes(fiche(S.moi).bud, m, { ...mb, [cible]: x }, seul) });
+    ops.push(...(part ? opsReglages([[['bud', cible], x], [['par', cible], a]], m, seul) : C.opsDes(FICHE(), 'bud', fiche(S.moi).bud, m, [[[cible], x]], seul)));
     // Partager, ou reprendre pour moi : mes dépenses suivent la catégorie, celles de l'autre restent les siennes.
     if (bouge) ops.push(...opsCat(avant, c.id, { off: true }), ...opsDeplacer(siennes.filter(e => e.p === S.moi && (part ? e.vis : true)), part, cible));
     ecrire(ops, `${n} : ${bouge ? (part ? `partagée avec ${nom(lui)}` : 'rien qu’à toi') : c ? 'modifiée' : revient ? 'remise' : 'ajoutée'}.`);
@@ -594,8 +604,6 @@ function feuilleInviter() {
   f.onsubmit = async ev => { ev.preventDefault(); try { await navigator.clipboard.writeText(code); dire('Code copié.'); } catch { dire('Copie impossible : appuie longuement sur le code.'); } };
 }
 
-/* ---------- Visibilité du perso ---------- */
-
 /* ---------- Export ---------- */
 async function exporter(quoi) {
   const eur = c => (c < 0 ? '-' : '') + Math.floor(Math.abs(c) / 100) + ',' + String(Math.abs(c) % 100).padStart(2, '0'), cour = C.moisDe(ui.jour);
@@ -606,7 +614,7 @@ async function exporter(quoi) {
   if (quoi !== 'mois') for (let m = cles[0] || cour, f = [cour, cles.at(-1) || cour].sort()[1]; m <= f; m = C.decaler(m, 1)) mois.push(m);
   for (const m of mois) {
     for (const e of toutes(m)) L.push([e.d, e.perso ? 'Dépense perso' : 'Dépense partagée', e.n, catDe(e).n, eur(e.m), nom(e.p)]);
-    if (m <= cour) for (const c of C.chargesDu(S.docs, m)) L.push([m, 'Charge fixe', c.n, 'Charges fixes', eur(c.m), nom(c.p)]);
+    if (m <= cour) for (const c of C.chargesDu(S.docs, m)) L.push([m, c.o ? 'Charge perso' : 'Charge commune', c.n, 'Charges fixes', eur(c.m), nom(c.p)]);
     const o = C.autre(S.moi), h = C.masque(S.docs, S.moi, o, m);
     if (h) L.push([`${m}-${C.nbJours(m)}`, 'Total perso sans détail', '', '', eur(h), nom(o)]);
     for (const r of remb) if (C.moisDe(r.d) === m) L.push([r.d, 'Remboursement', `à ${nom(C.autre(r.p))}`, '', eur(r.m), nom(r.p)]);
@@ -625,14 +633,18 @@ async function exporter(quoi) {
 
 /* ---------- Actions ---------- */
 const actions = {
-  vue: x => { toast.innerHTML = ''; if (x === 'budget' && ui.vue !== 'budget') ui.budget = S.moi; ui.vue = x; if (x === 'accueil') ui.mois = C.moisDe(ui.jour); afficher(); scrollTo(0, 0); },
+  // La barre du bas ramène au mois en cours sur l'accueil ; le bouton Retour garde le mois affiché.
+  vue: x => { if (x === 'accueil') ui.mois = C.moisDe(ui.jour); if (x === 'depenses' && ui.vue !== x) ui.filtre = 'tout'; actions.retour(x); },
+  retour: x => { toast.innerHTML = ''; if (x === 'budget' && ui.vue !== 'budget') ui.budget = S.moi; ui.vue = x; afficher(); scrollTo(0, 0); },
+  bilan: x => { ui.retour = ui.vue; ui.mois = x; actions.retour('bilan'); },
+  plier: x => { const p = { ...plis(), [x]: !plis()[x] }; try { localStorage.setItem('budget-plis', JSON.stringify(p)); } catch {} afficher(); },
   mois: x => { ui.mois = C.decaler(ui.mois, Number(x)); afficher(); },
   budget: x => { ui.budget = x; scrollTo(0, 0); ui.feuille = null; afficher(); }, filtre: x => { ui.filtre = x; afficher(); },
   depense: x => feuilleDepense(x ? toutes(ui.mois).find(e => e.id === x) : null),
-  charge: x => feuilleCharge(x ? C.chargesDu(S.docs, ui.mois).find(c => c.id === x) : null),
-  revenus: feuilleRevenus, objectif: feuilleObjectif, verser: feuilleVerser,
+  charge: x => x?.[0] === '+' ? feuilleCharge(null, x[1]) : feuilleCharge(x ? C.chargesDu(S.docs, ui.mois).find(c => c.id === x) : null),
+  revenus: feuilleRevenus, partcharges: feuillePartCharges, objectif: feuilleObjectif, verser: feuilleVerser,
   categorie: feuilleCategorie, lignecat: feuilleLigne, partage: feuillePartage, prenoms: feuillePrenoms, inviter: feuilleInviter, export: exporter,
-  qui: x => { ui.qui = x; afficher(); }, feuille: x => { ui.feuille = ui.feuille === x ? null : x; afficher(); },
+  feuille: x => { ui.feuille = ui.feuille === x ? null : x; afficher(); },
   vieux: feuilleVieux, monter: x => deplacer(x, -1), descendre: x => deplacer(x, 1),
   remettre: x => { const c = lignesDe(S.moi, true).find(y => y.k === x); ecrire(opsCat(c.part, c.id, { off: undefined }), `${c.n} : remise.`); },
   telephone: () => { store.changerTelephone(); if (ui.budget !== 'arbre') ui.budget = S.moi; afficher(); }, reinit: () => { store.reinitialiser(); dire('Données de démonstration remises.'); },
@@ -672,7 +684,7 @@ app.addEventListener('submit', async e => {
 });
 
 /* ---------- Démarrage ---------- */
-let repare = false; const passage = {};
+let repare = false, pose = ''; const passage = {};
 const changer = e => {
   S = e;
   if (!repare && store && S.phase === 'pret' && S.serveur && S.docs.shared.config) {
@@ -685,6 +697,9 @@ const changer = e => {
     if (!x.caches.length && !x.autres) return void store.ecrire(opsPassage(true));
     afficher(); if (!feuille.open) feuillePartage(); return;
   }
+  // Le mois en cours a toujours sa propre copie des réglages : ensuite, chaque téléphone n'y écrit que ce qu'il change.
+  const regl = S.phase === 'pret' && S.serveur && S.docs.shared.config?.settings, m = C.moisDe(C.isoJour());
+  if (store && regl && !(m in regl) && pose !== m) { pose = m; return void store.ecrire([{ doc: CONFIG, champ: ['settings', m], val: C.valeurAu(regl, m) }]); }
   afficher();
 };
 document.addEventListener('visibilitychange', () => {

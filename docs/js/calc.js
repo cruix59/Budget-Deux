@@ -60,6 +60,17 @@ export function changerDes(versions, mois, valeur, seulementCeMois) {
   return v;
 }
 
+// Change quelques champs d'une valeur datée sans toucher aux autres, ni à ce qui est déjà prévu pour plus tard.
+// champs = [[chemin, valeur], …]. Renvoie des opérations précises : deux téléphones peuvent régler deux choses en même temps.
+export function opsDes(doc, racine, versions, mois, champs, seulementCeMois) {
+  const v = versions || {}, ops = [], suivant = decaler(mois, 1), base = () => structuredClone(valeurAu(v, mois)) || {};
+  if (seulementCeMois && !(suivant in v)) ops.push({ doc, champ: [racine, suivant], val: base() });
+  if (!(mois in v)) ops.push({ doc, champ: [racine, mois], val: base() });
+  for (const k of [mois, ...(seulementCeMois ? [] : Object.keys(v).filter(k => k > mois).sort())])
+    for (const [chemin, val] of champs) ops.push({ doc, champ: [racine, k, ...chemin], val });
+  return ops;
+}
+
 /* ---------- Lecture des documents ----------
    docs = { shared:{id:doc}, visible:{a:{},b:{}}, priv:{} } */
 const liste = map => Object.entries(map || {}).map(([id, e]) => ({ id, ...e }));
@@ -85,12 +96,15 @@ export function reglagesDu(docs, mois) {
   return valeurAu(docs.shared.config?.settings, mois) || { inc: { a: 0, b: 0 }, bp: 5000, bud: {} };
 }
 // Une charge fixe vaut pour tout le mois, sans date : elle est déduite dès le premier jour.
+// p = qui la paie. o = à qui elle est, quand elle est personnelle ; sans « o », elle est commune.
 export function chargesDu(docs, mois) {
   return liste(docs.shared.charges?.e).flatMap(({ id, v }) => {
     const x = valeurAu(v, mois);
-    return x ? [{ id, n: x.n, m: x.m, p: x.p }] : [];
+    return x ? [{ id, n: x.n, m: x.m, p: x.o || x.p, ...(x.o && { o: x.o }) }] : [];
   }).sort((x, y) => y.m - x.m || x.n.localeCompare(y.n));
 }
+
+export const chargesDe = (charges, qui) => charges.filter(c => (c.o || 'j') === qui);
 
 /* ---------- Épargne ---------- */
 export function objectif(o, mois) {
@@ -135,10 +149,13 @@ export function synthese(docs, moi, mois, jour) {
   }
   const revenus = (reg.inc.a || 0) + (reg.inc.b || 0);
   const depenses = tCom + pers.a + pers.b, apres = revenus - tCharges;
+  // Pour chacun : ce qu'il lui reste après sa part des charges communes et ses propres charges, puis après ses dépenses.
+  const verser = partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp), siennes = parPersonne(charges), apresDe = {}, epargneDe = {};
+  for (const s of SLOTS) { apresDe[s] = (reg.inc[s] || 0) - verser[s] - siennes[s]; epargneDe[s] = rest[s] + ep[s]; }
   return {
     reg, charges, communes: com, revenus, tCom, tCharges, apres, depenses,
     perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest,
-    verser: partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp),
+    verser, apresDe, epargneDe, mis: apres - depenses,
   };
 }
 
@@ -158,10 +175,10 @@ export function budgetDe(docs, moi, x, mois, communs, persos) {
 }
 
 /* ---------- Qui a payé quoi ----------
-   Dépenses communes réglées avec le compte de l'un ou de l'autre. Le compte joint et le perso n'y sont pas. */
+   Dépenses communes réglées avec le compte de l'un ou de l'autre. Le compte joint, le perso et les charges personnelles n'y sont pas. */
 export function payes(docs, mois, jour) {
   return [...communes(docs, mois).filter(e => e.p !== 'j'),
-    ...(mois > moisDe(jour) ? [] : chargesDu(docs, mois)).filter(c => c.p !== 'j').map(c => ({ ...c, c: '#charges', charge: true }))]
+    ...(mois > moisDe(jour) ? [] : chargesDe(chargesDu(docs, mois), 'j')).filter(c => c.p !== 'j').map(c => ({ ...c, c: '#charges', charge: true }))]
     .sort((x, y) => (y.d || '').localeCompare(x.d || '') || (y.t || 0) - (x.t || 0));
 }
 export const parPersonne = l => ({ a: somme(l.filter(e => e.p === 'a'), e => e.m), b: somme(l.filter(e => e.p === 'b'), e => e.m) });
@@ -172,7 +189,7 @@ export function arbre(docs, moi, mois, jour) {
   const s = synthese(docs, moi, mois, jour), l = (o, f = k => k) => Object.entries(o).map(([k, m]) => ({ k: f(k), m }));
   const deux = s.resteDe.a >= 0 && s.resteDe.b >= 0;
   const groupes = [
-    { k: 'charges', f: s.charges.map(c => ({ k: 'c:' + c.id, n: c.n, m: c.m })) },
+    ...['j', moi, autre(moi)].map(x => ({ k: x === 'j' ? 'charges' : 'ch-' + x, f: chargesDe(s.charges, x).map(c => ({ k: 'c:' + c.id, n: c.n, m: c.m })) })),
     { k: 'commun', f: l(parCategorie(s.communes.filter(e => e.p === 'j')), k => 'j|c|' + k) },
     ...[moi, autre(moi)].map(x => ({ k: x, f: [
       ...l(parCategorie(s.communes.filter(e => e.p === x)), k => `${x}|c|${k}`),
@@ -199,8 +216,7 @@ export function parCategorie(entrees) {
 export function postes(docs, moi, mois) {
   const r = parCategorie([...communes(docs, mois).map(e => ({ m: e.m, c: 'j|c|' + e.c })),
     ...SLOTS.flatMap(s => perso(docs, moi, s, mois).filter(e => e.vis).map(e => ({ m: e.m, c: `${s}|p|${e.c}` })))]);
-  const ch = somme(chargesDu(docs, mois), c => c.m);
-  if (ch) r['#charges'] = ch;
+  for (const x of ['j', ...SLOTS]) { const ch = somme(chargesDe(chargesDu(docs, mois), x), c => c.m); if (ch) r['#' + x] = ch; }
   for (const s of SLOTS) { const h = masque(docs, moi, s, mois); if (h) r[s + '|h|'] = h; }
   return r;
 }

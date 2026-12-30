@@ -1,5 +1,5 @@
 // Garde l'app utilisable sans réseau. Change VERSION à chaque mise à jour du site.
-const VERSION = 'budget-11';
+const VERSION = 'budget-12';
 const FICHIERS = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'fonts/figtree.woff2', 'icons/icone-180.png', 'icons/icone-192.png',
   'js/app.js', 'js/calc.js', 'js/store.js', 'js/config.js', 'js/demo.js', 'js/icones.js', 'js/firebase.js'];
 self.addEventListener('install', e => e.waitUntil(
