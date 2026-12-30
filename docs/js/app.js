@@ -90,7 +90,7 @@ const alertes = m => budgetDe(S.moi, m).l.map(c => ({ c, d: c.d, b: c.b, n: C.ni
 // Dans une même section : soit tous les montants ont leurs centimes, soit aucun.
 const net = (...n) => n.every(x => x % 100 === 0) ? x => E(x, { rond: true }) : x => E(x);
 const tete2 = (t, n, a = '') => `<div class="t2"><h2>${t}${a}</h2><b>${n}</b></div>`;
-const op = (t, n, attr) => attr ? `<li><button class="op" ${attr}><span>${t}</span><span>${n}</span></button></li>` : `<li class="op"><span>${t}</span><span>${n}</span></li>`;
+const op = (t, n, attr) => `<li><button class="op" ${attr}><span>${t}</span><span>${n}</span></button></li>`;
 
 /* ---------- Vues ---------- */
 const vues = {
@@ -129,8 +129,8 @@ const vues = {
   budget() {
     if (!ui.budget) ui.budget = S.moi;
     if (ui.budget === 'arbre') return `${tete('Budget')}<section class="bloc" style="padding-top:0">${moisNav()}${segBudget()}${dessinerArbre()}</section>`;
-    const x = ui.budget, mien = x === S.moi, s = synth(), b = budgetDe(x), dispo = s.apresDe[x], libre = dispo - b.b, revenu = s.reg.inc[x] || 0;
-    const R = net(dispo, b.b), D = net(b.d, b.vieux, b.cache, ...b.l.flatMap(c => [c.d, c.b]));
+    const x = ui.budget, mien = x === S.moi, b = budgetDe(x);
+    const D = net(b.d, b.vieux, b.cache, ...b.l.flatMap(c => [c.d, c.b]));
     const rang = c => {
       const n = C.niveau(c.d, c.b), r = c.b - c.d;
       return `<li class="lc"><button class="bud" data-a="lignecat" data-x="${esc(c.k)}"><span class="h">${icone(c.ic)}<span>${esc(c.n)}${c.part ? ' <small>partagée</small>' : ''}</span><span>${D(c.d)}</span></span>
@@ -138,9 +138,7 @@ const vues = {
         ${mien || c.part ? `<button class="fl" data-a="categorie" data-x="${esc(c.k)}" aria-label="Modifier ${esc(c.n)}">${icone('crayon')}</button>` : ''}</li>`;
     };
     return `${tete('Budget')}<section class="bloc" style="padding-top:0">${moisNav()}${segBudget()}</section>
-      <div class="acc budg"><section id="repartir">${tete2('Après les charges', R(dispo))}<p class="note">${E(revenu, { rond: true })} de revenu, moins ${E(revenu - dispo, { rond: true })} de charges fixes</p>
-        <ul>${op('Budgets des catégories', R(b.b))}${op(libre < 0 ? 'Réparti en trop' : 'Reste pour l’épargne', `<b${libre < 0 ? ' class="plein"' : ''}>${R(Math.abs(libre))}</b>`)}</ul></section>
-      <section id="lignes">${tete2('Dépensé', D(b.d))}
+      <div class="acc budg"><section id="lignes">${tete2('Dépensé', D(b.d))}
         <ul>${b.l.map(rang).join('') || '<li class="note">Aucune catégorie pour le moment.</li>'}
         ${b.vieux ? `<li class="lc"><${mien ? 'button data-a="vieux"' : 'div'} class="bud"><span class="h">${icone('cat')}<span>Catégories supprimées</span><span>${D(b.vieux)}</span></span>${mien ? '<span class="f">Touche pour supprimer ou ranger ces dépenses</span>' : ''}</${mien ? 'button' : 'div'}></li>` : ''}
         ${b.cache ? `<li class="lc"><${mien ? 'button data-a="partage"' : 'div'} class="bud"><span class="h">${icone('oeil')}<span>Perso caché</span><span>${D(b.cache)}</span></span><span class="f">${mien ? `${esc(nom(C.autre(x)))} n’en voit que le total. Touche pour le montrer.` : 'Anciennes dépenses, sans détail'}</span></${mien ? 'button' : 'div'}></li>` : ''}</ul></section>

@@ -134,13 +134,11 @@ export function synthese(docs, moi, mois, jour) {
     rest[s] = (reg.inc[s] || 0) - joint[s] - propre[s] - pers[s] - ep[s];
   }
   const revenus = (reg.inc.a || 0) + (reg.inc.b || 0);
-  // Ce que chacun a pour ses catégories : son revenu moins sa part des charges fixes.
-  const chJ = partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp), chP = parPersonne(charges), apresDe = {};
-  for (const s of SLOTS) apresDe[s] = (reg.inc[s] || 0) - chJ[s] - chP[s];
   const depenses = tCom + pers.a + pers.b, apres = revenus - tCharges;
   return {
     reg, charges, communes: com, revenus, tCom, tCharges, apres, depenses,
-    perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest, apresDe, verser: chJ,
+    perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest,
+    verser: partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp),
   };
 }
 
