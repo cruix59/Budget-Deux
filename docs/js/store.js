@@ -75,7 +75,7 @@ export async function stockageFirebase(changer, config, alerter) {
     F.connectAuthEmulator(auth, `http://${emulateur}:9099`, { disableWarnings: true });
     F.connectFirestoreEmulator(db, emulateur, 8080);
   }
-  let arrets = [], foyer = null, recus = {};
+  let sortie = false, arrets = [], foyer = null, recus = {};
   const stop = () => { arrets.forEach(f => f()); arrets = []; recus = {}; };
   const chemin = ([zone, ...r]) => zone === 'shared' ? ['commun', r[0]] : zone === 'priv' ? ['prive_' + etat.moi, r[0]] : ['visible_' + r[0], r[1]];
   const refuser = e => { if (auth.currentUser) alerter(enClair(e)); };
@@ -122,7 +122,8 @@ export async function stockageFirebase(changer, config, alerter) {
   F.onAuthStateChanged(auth, u => {
     stop(); foyer = null;
     etat.docs = vide();
-    if (!u) return maj({ phase: 'connexion', email: null, code: null });
+    // À la déconnexion, la page se recharge : le formulaire n'apparaît qu'ensuite.
+    if (!u) return maj({ phase: sortie ? 'chargement' : 'connexion', email: null, code: null });
     maj({ phase: 'chargement', email: u.email });
     arrets.push(F.onSnapshot(F.doc(db, 'comptes', u.uid), { includeMetadataChanges: true }, s => {
       const f = s.data()?.foyer;
@@ -143,7 +144,7 @@ export async function stockageFirebase(changer, config, alerter) {
     connecter: (e, m) => F.signInWithEmailAndPassword(auth, e, m),
     oublie: e => F.sendPasswordResetEmail(auth, e),
     async deconnecter() {
-      stop(); await F.signOut(auth);
+      sortie = true; stop(); await F.signOut(auth);
       // Efface la copie locale : rien ne reste lisible sur l'appareil.
       try { await F.terminate(db); await F.clearIndexedDbPersistence(db); } catch {}
       location.reload();

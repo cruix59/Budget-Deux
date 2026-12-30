@@ -63,11 +63,17 @@ export function changerDes(versions, mois, valeur, seulementCeMois) {
 /* ---------- Lecture des documents ----------
    docs = { shared:{id:doc}, visible:{a:{},b:{}}, priv:{} } */
 const liste = map => Object.entries(map || {}).map(([id, e]) => ({ id, ...e }));
-export const communes = (docs, mois) => liste(docs.shared['m-' + mois]?.e);
+export function canon(docs, c) {
+  const cats = docs.shared.config?.cats || {};
+  for (let n = 0; n < 9 && cats[c]?.vers; n++) c = cats[c].vers;
+  return c;
+}
+const lire = (docs, map) => liste(map).map(e => ({ ...e, c: canon(docs, e.c) }));
+export const communes = (docs, mois) => lire(docs, docs.shared['m-' + mois]?.e);
 // Dépenses perso connues de ce téléphone (les miennes + celles que l'autre détaille).
 export function perso(docs, moi, slot, mois) {
-  const vis = liste(docs.visible[slot]?.['m-' + mois]?.e).map(e => ({ ...e, perso: true, vis: true }));
-  return slot === moi ? vis.concat(liste(docs.priv['m-' + mois]?.e).map(e => ({ ...e, perso: true }))) : vis;
+  const vis = lire(docs, docs.visible[slot]?.['m-' + mois]?.e).map(e => ({ ...e, perso: true, vis: true }));
+  return slot === moi ? vis.concat(lire(docs, docs.priv['m-' + mois]?.e).map(e => ({ ...e, perso: true }))) : vis;
 }
 // Total des dépenses perso non détaillées d'une personne.
 export function masque(docs, moi, slot, mois) {
@@ -179,6 +185,22 @@ export function postes(docs, moi, mois) {
   if (ch) r['#charges'] = ch;
   if (h) r['#masque'] = h;
   return r;
+}
+
+/* ---------- Catégories ---------- */
+export const simple = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+// Répare les anciennes catégories recréées en double ou restées sans nom : leurs dépenses rejoignent
+// la catégorie d'origine, qui revient avec son illustration et sa place.
+export function reparerCategories(docs, origines) {
+  const cats = docs.shared.config?.cats || {}, ops = [], pose = (i, k, val) => ops.push({ doc: ['shared', 'config'], champ: ['cats', i, k], val });
+  for (const [i, c] of Object.entries(cats)) {
+    if (c.vers || origines.some(o => o[0] === i)) continue;
+    const o = c.n ? origines.find(x => simple(x[1]) === simple(c.n) && cats[x[0]]?.off) : ['courses'];
+    if (!o) continue;
+    pose(i, 'vers', o[0]);
+    if (cats[o[0]]?.off) pose(o[0], 'off', undefined);
+  }
+  return ops;
 }
 
 /* ---------- Écritures ----------

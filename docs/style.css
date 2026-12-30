@@ -49,6 +49,8 @@ h2 .lien{min-height:28px}
 .puces{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding-inline:20px}
 .puces button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:var(--bloc);font-weight:600;font-size:15px}.puces button[aria-pressed=true]{background:var(--encre);color:var(--fond)}
 .lig .date{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700}.date.a{background:var(--a-f)}.date.b{background:var(--b-f)}
+.rangee{display:flex;align-items:center}.rangee .lig{flex:1}.fl{width:44px;height:48px;display:grid;place-items:center;flex:none}.fl:disabled{opacity:.2}
+.illus{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.illus button{min-height:44px;border-radius:11px;background:var(--bloc);display:grid;place-items:center}.illus button[aria-pressed=true]{background:var(--encre);color:var(--fond)}
 /* Arbre */
 :root{--g-charges:#2f6fc4;--g-commun:#d0641c;--g-perso:#b8357a;--g-epargne:#5a8a1f;--g-reste:#8b7a70}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--g-charges:#5b93e0;--g-commun:#d9742f;--g-perso:#cf5a97;--g-epargne:#7da63a;--g-reste:#9a887e}}
