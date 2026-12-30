@@ -141,7 +141,7 @@ const vues = {
         const x = d[c.id] || 0, m = b[c.id] || 0, n = C.niveau(x, m), r = m - x;
         return `<li><button class="bud" data-a="montantbudget" data-x="${esc(c.id)}"><span class="h">${icone(c.ic)}<span>${esc(c.n)}</span><span>${E(x)}</span></span>
           ${m ? `<span class="jauge" style="display:block" role="img" aria-label="${Math.floor(x * 100 / m)} %"><i class="${n}" style="width:${Math.min(100, x * 100 / m)}%"></i></span><span class="f"><span class="${n}">${n === 'plein' ? (r < 0 ? `Dépassé de ${E(-r)}` : 'Budget atteint') : n === 'proche' ? `Attention, reste ${E(r)}` : `Reste ${E(r)}`}</span><span>${Math.floor(x * 100 / m)} % de ${E(m, { rond: true })}</span></span>` : '<span class="f">Pas de budget fixé</span>'}</button></li>`;
-      }).join('')}${vieux ? `<li class="bud"><span class="h">${icone('cat')}<span>Catégories supprimées</span><span>${E(vieux)}</span></span><span class="f">Dépenses déjà saisies, toujours comptées</span></li>` : ''}</ul>
+      }).join('')}${vieux ? `<li><button class="bud" data-a="vieux"><span class="h">${icone('cat')}<span>Catégories supprimées</span><span>${E(vieux)}</span></span><span class="f">Touche pour supprimer ou ranger ces dépenses</span></button></li>` : ''}</ul>
       <button class="btn s l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button><button class="btn s l" style="margin-top:8px" data-a="ordre">Changer l’ordre des catégories</button></section>`;
   },
 
@@ -486,15 +486,38 @@ function feuilleVerser(i) {
 const ILLUSTRATIONS = [...CATS.map(c => c[0]), 'animaux', 'enfant', 'cadeau', 'voyage', 'voiture', 'essence', 'vetements', 'sport', 'etudes', 'telephone', 'tele', 'cafe', 'beaute', 'jeux', 'musique', 'plante', 'travaux', 'cat'];
 const enPerso = () => (ui.vue === 'budget' ? ui.budget : ui.cats) === 'perso';
 const ou = p => p ? 'de ton perso' : 'du commun';
+const nb = n => `${n} dépense${n > 1 ? 's' : ''}`;
+// Mes dépenses d'une liste (commune ou perso), pour un mois ou pour tous.
+function depenses(p, mois) {
+  const ms = mois ? [mois] : [...new Set([...Object.keys(S.docs.shared), ...Object.keys(S.docs.priv), ...Object.keys(S.docs.visible[S.moi])].filter(k => k.startsWith('m-')).map(k => k.slice(2)))];
+  return ms.flatMap(m => p ? C.perso(S.docs, S.moi, S.moi, m) : C.communes(S.docs, m));
+}
+const opsRetrait = l => l.map(e => ({ doc: zoneActuelle(e), champ: ['e', e.id], val: undefined }));
+function feuilleVieux() {
+  const p = enPerso(), mois = ui.mois, cs = listeCats(p), l = depenses(p, mois).filter(e => !cs.some(c => c.id === e.c)).sort((x, y) => y.d.localeCompare(x.d)); if (!l.length) return;
+  const t = C.somme(l, e => e.m), un = l.length === 1;
+  const f = ouvrir('Catégories supprimées', `<p class="note">${nb(l.length)} ${ou(p)} en ${esc(moisTxt(mois))}, dans des catégories que tu n’as plus.</p>
+    <ul class="lignes vieux">${l.map(e => `<li class="inter"><span>${esc(e.n || catDe(e).n)}<small class="note" style="display:block;font-weight:400">${esc(catDe(e).n)}, le ${Number(e.d.slice(8))}${p ? '' : `, payé par ${esc(nom(e.p))}`}</small></span><span>${E(e.m)}</span></li>`).join('')}</ul>
+    <button type="button" class="btn d l" data-suppr>Supprimer ${un ? 'cette dépense' : `ces ${nb(l.length)}`} (${E(t)})</button>
+    <p class="note">${un ? 'Elle ne sera plus comptée' : 'Elles ne seront plus comptées'} nulle part${p ? '' : ', chez vous deux'}. À utiliser pour un essai ou une erreur.</p>
+    <div><p class="note" style="margin-bottom:6px">Ou ${un ? 'la garder et la' : 'les garder et les'} ranger dans :</p><div class="cats">${cs.map(c => `<button type="button" data-vers="${esc(c.id)}">${icone(c.ic)}<span>${esc(c.n)}</span></button>`).join('')}</div></div>`);
+  f.onsubmit = ev => ev.preventDefault();
+  f.querySelector('[data-suppr]').addEventListener('click', () => { fermer(); ecrire(opsRetrait(l), `${E(t)} supprimés.`); });
+  f.querySelectorAll('[data-vers]').forEach(b => b.addEventListener('click', () => {
+    fermer();
+    ecrire(l.flatMap(e => { const n = { ...e, c: b.dataset.vers }; return [...opsRetrait([e]), { doc: zone(n), champ: ['e', e.id], val: donnees(n) }]; }), `${E(t)} rangés dans ${cs.find(c => c.id === b.dataset.vers).n}.`);
+  }));
+}
 function feuilleCategorie(i, p) {
-  const c = i && (p ? catPerso(i, S.moi) : cat(i)), st = { ic: c?.ic || 'cat' }, dans = p ? 'dans ton perso' : 'dans le commun';
+  const c = i && (p ? catPerso(i, S.moi) : cat(i)), siennes = c ? depenses(p).filter(e => e.c === i) : [], st = { ic: c?.ic || 'cat' }, dans = p ? 'dans ton perso' : 'dans le commun';
   const f = ouvrir(c ? `Modifier ${dans}` : p ? 'Nouvelle catégorie perso' : 'Nouvelle catégorie commune', `${champ('n', 'Nom', `maxlength="18" value="${esc(c?.n)}" placeholder="Animaux"`)}
     <div><p class="note" style="margin-bottom:6px">Illustration</p><div class="illus" data-seg="ic">${ILLUSTRATIONS.map(k => `<button type="button" value="${k}" aria-label="${k}" aria-pressed="${k === st.ic}">${icone(k)}</button>`).join('')}</div></div>
-    <button class="btn l">Enregistrer</button>${c ? `<button type="button" class="btn d l" data-suppr>Supprimer ${ou(p)}</button><p class="note">${p ? 'Seule ta liste perso change, le commun garde la sienne.' : 'Elle disparaît du commun chez vous deux. Vos catégories perso ne changent pas.'} Les dépenses déjà saisies restent comptées.</p>` : ''}`);
+    <button class="btn l">Enregistrer</button>${c ? `${siennes.length ? `<label class="inter"><span>Supprimer aussi ses dépenses<small class="note" style="display:block;font-weight:400">${nb(siennes.length)}, ${E(C.somme(siennes, e => e.m))}, tous les mois compris</small></span><input type="checkbox" role="switch" name="avec"></label>` : ''}<button type="button" class="btn d l" data-suppr>Supprimer ${ou(p)}</button><p class="note">${p ? 'Seule ta liste perso change, le commun garde la sienne.' : 'Elle disparaît du commun chez vous deux. Vos catégories perso ne changent pas.'}${siennes.length ? ' Sans cocher la case, ses dépenses restent comptées.' : ''}</p>` : ''}`);
   brancherSeg(f, st);
   f.querySelector('[data-suppr]')?.addEventListener('click', () => {
     if (listeCats(p).length < 2) return erreur(f, 'Garde au moins une catégorie.');
-    fermer(); ecrire(opsCat(p, i, { off: true }), `${c.n} : supprimée ${ou(p)}.`);
+    const avec = f.avec?.checked; fermer();
+    ecrire([...opsCat(p, i, { off: true }), ...(avec ? opsRetrait(siennes) : [])], `${c.n} : supprimée ${ou(p)}${avec ? ', avec ses dépenses' : ''}.`);
   });
   f.onsubmit = ev => {
     ev.preventDefault(); const n = f.n.value.trim(); if (!n) return erreur(f, 'Donne un nom à la catégorie.');
@@ -573,7 +596,7 @@ const actions = {
   montantbudget: feuilleBudget, revenus: feuilleRevenus, objectif: feuilleObjectif, verser: feuilleVerser,
   categorie: x => feuilleCategorie(x, enPerso()), cats: x => { ui.cats = x; afficher(); }, ordre: () => { ui.cats = ui.budget; actions.vue('categories'); }, prenoms: feuillePrenoms, inviter: feuilleInviter, export: exporter,
   qui: x => { ui.qui = x; afficher(); }, feuille: x => { ui.feuille = ui.feuille === x ? null : x; afficher(); },
-  monter: x => deplacer(x, -1), descendre: x => deplacer(x, 1),
+  vieux: feuilleVieux, monter: x => deplacer(x, -1), descendre: x => deplacer(x, 1),
   remettre: x => { const p = enPerso(); ecrire(opsCat(p, x, { off: undefined }), `${(p ? catPerso(x, S.moi) : cat(x)).n} : remise ${ou(p)}.`); },
   telephone: () => store.changerTelephone(), reinit: () => { store.reinitialiser(); dire('Données de démonstration remises.'); },
   auth: () => { ui.auth = ui.auth === 'inscription' ? 'connexion' : 'inscription'; afficher(); },

@@ -111,6 +111,8 @@ export async function stockageFirebase(changer, config, alerter) {
     if (ops.length && cle !== repare) { repare = cle; envoyer(ops); }
   }
   function envoyer(ops) {
+    // Firestore accepte 500 changements par envoi.
+    if (ops.length > 400) { envoyer(ops.slice(0, 400)); return envoyer(ops.slice(400)); }
     const lot = F.writeBatch(db);
     for (const { doc, champ, val } of ops) {
       const data = champ.reduceRight((v, k) => ({ [k]: v }), val === undefined ? F.deleteField() : val);
