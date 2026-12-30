@@ -101,15 +101,17 @@ export function objectif(o, mois) {
 // Pour un mois passé, seul ce qui a été réellement versé compte.
 export function epargneDu(docs, mois, moisCourant, bp) {
   let total = 0, a = 0, b = 0;
+  const par = [];
   for (const o of liste(docs.shared.objectifs?.e)) {
     const s = objectif(o, mois < moisCourant ? mois : moisCourant);
     const reel = mois > moisCourant ? { verse: 0, ceMois: [] } : s;
-    total += mois < moisCourant ? reel.verse : Math.max(s.requis, reel.verse);
+    const m = mois < moisCourant ? reel.verse : Math.max(s.requis, reel.verse);
+    total += m; par.push({ id: o.id, n: o.n, m });
     a += somme(reel.ceMois.filter(v => v.p === 'a'), v => v.m);
     b += somme(reel.ceMois.filter(v => v.p === 'b'), v => v.m);
   }
   const r = partager(total - a - b, bp);
-  return { total, a: a + r.a, b: b + r.b };
+  return { total, a: a + r.a, b: b + r.b, par };
 }
 
 /* ---------- Synthèse d'un mois ---------- */
@@ -118,50 +120,47 @@ export function synthese(docs, moi, mois, jour) {
   const passees = charges.filter(c => c.d <= jour), avenir = charges.filter(c => c.d > jour);
   const tCom = somme(com, e => e.m), tCharges = somme(charges, c => c.m);
   const ep = epargneDu(docs, mois, moisDe(jour), reg.bp);
-  const partCom = partager(tCom + tCharges, reg.bp);
+  // Le compte joint est alimenté selon la répartition ; le reste sort du compte de la personne qui a payé.
+  const tout = [...com, ...charges], joint = partager(somme(tout.filter(e => e.p === 'j'), e => e.m), reg.bp), propre = parPersonne(tout);
   const pers = {}, rest = {};
   for (const s of SLOTS) {
     pers[s] = somme(perso(docs, moi, s, mois).filter(e => e.vis), e => e.m) + masque(docs, moi, s, mois);
-    rest[s] = (reg.inc[s] || 0) - partCom[s] - pers[s] - ep[s];
+    rest[s] = (reg.inc[s] || 0) - joint[s] - propre[s] - pers[s] - ep[s];
   }
   const revenus = (reg.inc.a || 0) + (reg.inc.b || 0);
   const preleve = somme(passees, c => c.m), aVenir = somme(avenir, c => c.m);
   const depenses = tCom + pers.a + pers.b, depense = depenses + preleve;
   return {
     reg, charges, avenir, communes: com, revenus, tCom, tCharges, preleve, aVenir, depenses, depense,
-    perso: pers, partCom, epargne: ep, reste: revenus - depense - aVenir - ep.total, resteDe: rest,
-    joint: partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp),
+    perso: pers, propre, epargne: ep, reste: revenus - depense - aVenir - ep.total, resteDe: rest,
+    verser: partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp),
   };
 }
 
-/* ---------- Équilibre ----------
-   Payé en commun avec un compte perso, moins la part due. Le compte joint est
-   neutre (chacun l'alimente de sa part) et le perso n'est jamais lu ici. */
-export function equilibreMois(docs, mois, jour) {
-  const bp = reglagesDu(docs, mois).bp;
-  const paye = { a: 0, b: 0 };
-  for (const e of communes(docs, mois)) if (e.p !== 'j') paye[e.p] += e.m;
-  for (const c of chargesDu(docs, mois)) if (c.p !== 'j' && c.d <= jour) paye[c.p] += c.m;
-  const du = partager(paye.a + paye.b, bp);
-  return { mois, paye, du, solde: { a: paye.a - du.a, b: paye.b - du.b } };
+/* ---------- Qui a payé quoi ----------
+   Dépenses communes réglées avec le compte de l'un ou de l'autre. Le compte joint et le perso n'y sont pas. */
+export function payes(docs, mois, jour) {
+  return [...communes(docs, mois).filter(e => e.p !== 'j'),
+    ...chargesDu(docs, mois).filter(c => c.p !== 'j' && c.d <= jour).map(c => ({ ...c, c: '#charges', charge: true }))]
+    .sort((x, y) => y.d.localeCompare(x.d) || (y.t || 0) - (x.t || 0));
 }
-export function equilibre(docs, jour) {
-  const cles = Object.keys(docs.shared).filter(k => k.startsWith('m-')).map(k => k.slice(2));
-  for (const c of liste(docs.shared.charges?.e)) cles.push(...Object.keys(c.v || {}));
-  const fin = [moisDe(jour), ...cles.filter(k => docs.shared['m-' + k])].sort().at(-1);
-  const debut = cles.concat(moisDe(jour)).sort()[0];
-  const mois = [], t = { paye: { a: 0, b: 0 }, du: { a: 0, b: 0 } };
-  for (let m = debut; m <= fin; m = decaler(m, 1)) {
-    const x = equilibreMois(docs, m, jour);
-    if (x.paye.a || x.paye.b) mois.push(x);
-    for (const s of SLOTS) { t.paye[s] += x.paye[s]; t.du[s] += x.du[s]; }
-  }
-  const remb = liste(docs.shared.reglements?.e).sort((x, y) => y.d.localeCompare(x.d) || (y.q || 0) - (x.q || 0));
-  let a = t.paye.a - t.du.a;
-  for (const r of remb) a += r.p === 'a' ? r.m : -r.m;
-  // a > 0 : « b » doit de l'argent à « a ».
-  return { ...t, mois: mois.reverse(), remboursements: remb, solde: a,
-    doit: a === 0 ? null : a > 0 ? 'b' : 'a', montant: Math.abs(a) };
+export const parPersonne = l => ({ a: somme(l.filter(e => e.p === 'a'), e => e.m), b: somme(l.filter(e => e.p === 'b'), e => e.m) });
+
+/* ---------- Arbre du budget ----------
+   Des revenus vers les groupes, puis vers chaque poste. Les deux côtés ont toujours le même total. */
+export function arbre(docs, moi, mois, jour) {
+  const s = synthese(docs, moi, mois, jour), l = (o, f = k => k) => Object.entries(o).map(([k, m]) => ({ k: f(k), m }));
+  const deux = s.resteDe.a >= 0 && s.resteDe.b >= 0;
+  const groupes = [
+    { k: 'charges', f: s.charges.map(c => ({ k: 'c:' + c.id, n: c.n, m: c.m })) },
+    { k: 'commun', f: l(parCategorie(s.communes), k => 'd:' + k) },
+    { k: 'perso', f: l(s.perso, k => 'p:' + k) },
+    { k: 'epargne', f: s.epargne.par.map(o => ({ k: 'o:' + o.id, n: o.n, m: o.m })) },
+    { k: 'reste', f: s.reste <= 0 ? [] : deux ? l(s.resteDe, k => 'r:' + k) : [{ k: 'r:', m: s.reste }] },
+  ].map(g => ({ ...g, f: g.f.filter(x => x.m > 0).sort((x, y) => y.m - x.m) })).filter(g => g.f.length)
+    .map(g => ({ ...g, m: somme(g.f, x => x.m) }));
+  const sources = [{ k: 'a', m: s.reg.inc.a || 0 }, { k: 'b', m: s.reg.inc.b || 0 }, { k: 'trop', m: Math.max(0, -s.reste) }].filter(x => x.m > 0);
+  return { revenus: s.revenus, total: somme(sources, x => x.m), sources, groupes };
 }
 
 /* ---------- Budgets et bilan ---------- */

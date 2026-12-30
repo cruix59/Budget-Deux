@@ -9,7 +9,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const E = C.euros, SLOTS = C.SLOTS;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 let store, S = { phase: 'chargement' };
-const ui = { vue: 'accueil', mois: C.moisDe(C.isoJour()), budget: 'commun', jour: C.isoJour(), auth: 'connexion', filtre: 'tout' };
+const ui = { vue: 'accueil', mois: C.moisDe(C.isoJour()), budget: 'arbre', qui: 'tout', feuille: null, jour: C.isoJour(), auth: 'connexion', filtre: 'tout' };
 
 /* ---------- Vocabulaire ---------- */
 const CATS = [['courses', 'Courses'], ['restos', 'Restos'], ['transport', 'Transport'], ['maison', 'Maison'], ['loisirs', 'Loisirs'], ['sante', 'Santé'], ['autres', 'Autres']];
@@ -22,9 +22,9 @@ const jourTxt = d => d === ui.jour ? 'Aujourd’hui' : maj1(jourF.format(dt(d)))
 const quantieme = d => (n => n === 1 ? '1er' : n)(Number(d.slice(8)));
 const nom = s => s === 'j' ? 'Compte joint' : S.noms[s] || (s === 'a' ? 'Moi' : 'L’autre');
 const N = s => `<span class="${s}">${esc(nom(s))}</span>`;
-const aNom = s => 'à ' + N(s), deNom = s => (/^[aeiouyhéèê]/i.test(nom(s)) ? 'd’' : 'de ') + nom(s);
-const categories = (tout = false) => [...CATS.map(([i, n]) => ({ id: i, n, ic: i })),
-  ...Object.entries(S.docs.shared.config?.cats || {}).map(([i, c]) => ({ id: i, ...c, ic: 'cat', libre: true })).filter(c => tout || !c.off).sort((a, b) => a.n.localeCompare(b.n))];
+const deNom = s => (/^[aeiouyhéèê]/i.test(nom(s)) ? 'd’' : 'de ') + nom(s);
+const categories = (tout = false) => [...CATS.map(([i, n]) => ({ id: i, n, ic: i, ...S.docs.shared.config?.cats?.[i] })),
+  ...Object.entries(S.docs.shared.config?.cats || {}).filter(([i]) => !CATS.some(c => c[0] === i)).map(([i, c]) => ({ id: i, ...c, ic: 'cat' })).sort((a, b) => a.n.localeCompare(b.n))].filter(c => tout || !c.off);
 const cat = i => categories(true).find(c => c.id === i) || { n: 'Autres', ic: 'autres' };
 const prefs = () => S.docs.priv.prefs || {};
 const visibles = () => ({ courses: true, ...prefs().vis });
@@ -60,7 +60,6 @@ const ligne = e => {
   return `<li><button class="lig" data-a="depense" data-x="${esc(e.id)}"><span class="rond">${icone(c.ic)}</span><span><b>${esc(e.n || c.n)}</b><small>${e.perso ? '' : N(e.p) + (sous.length ? ' · ' : '')}${sous.join(' · ')}</small></span><span class="m">${E(e.m)}</span></button></li>`;
 };
 const toutes = m => [...C.communes(S.docs, m), ...SLOTS.flatMap(s => C.perso(S.docs, S.moi, s, m))].sort((x, y) => y.d.localeCompare(x.d) || (y.t || 0) - (x.t || 0));
-const phraseSolde = q => q.doit ? `${N(q.doit)} doit <b>${E(q.montant)}</b> ${aNom(C.autre(q.doit))}` : 'Vous êtes à égalité.';
 const alertes = m => {
   const d = C.parCategorie(C.communes(S.docs, m)), b = C.reglagesDu(S.docs, m).bud || {};
   return categories().map(c => ({ c, d: d[c.id] || 0, b: b[c.id] || 0, n: C.niveau(d[c.id] || 0, b[c.id]) })).filter(x => x.n === 'proche' || x.n === 'plein');
@@ -69,7 +68,7 @@ const alertes = m => {
 /* ---------- Vues ---------- */
 const vues = {
   accueil() {
-    const s = synth(), q = C.equilibre(S.docs, ui.jour), cour = C.moisDe(ui.jour), passe = ui.mois < cour, present = ui.mois === cour;
+    const s = synth(), qui = C.parPersonne(C.payes(S.docs, ui.mois, ui.jour)), cour = C.moisDe(ui.jour), passe = ui.mois < cour, present = ui.mois === cour;
     const j = C.nbJours(ui.mois) - Number(ui.jour.slice(8)) + 1, l = toutes(ui.mois), al = alertes(ui.mois);
     const seg = [['--s1', s.depense], ['--s2', s.aVenir], ['--s3', s.epargne.total], ['--s4', Math.max(0, s.reste)]].filter(x => x[1] > 0);
     const chif = (v, t, n) => `<div><i class="pt" style="background:var(${v})"></i>${t}<b>${E(n)}</b></div>`;
@@ -81,7 +80,7 @@ const vues = {
       <div class="chiffres">${chif('--s1', 'Total dépensé', s.depense)}${chif('--s2', 'Charges à venir', s.aVenir)}${chif('--s3', passe ? 'Épargné' : 'Épargne prévue', s.epargne.total)}${chif('--s4', passe ? 'Restait' : 'Reste', s.reste)}</div>
     </section>
     <section class="deux">${SLOTS.map(x => `<div>${esc(nom(x))}, reste<strong>${E(s.resteDe[x])}</strong></div>`).join('')}</section>
-    <section class="solde"><p>${phraseSolde(q)}</p>${q.doit ? '<button class="btn p" data-a="rembourser">Remboursé</button>' : ''}</section>
+    <button class="solde" data-a="vue" data-x="qui"><span><small>Dépenses communes payées par</small>${SLOTS.map(x => `<span class="paye"><i class="pt ${x}"></i>${esc(nom(x))} <b>${E(qui[x])}</b></span>`).join('')}</span>${icone('droite')}</button>
     ${S.code ? `<div class="avis"><p>${esc(nom('b'))} n’a pas encore rejoint le budget.</p><button class="btn p" data-a="inviter">Inviter</button></div>` : ''}
     ${al.map(x => `<div class="avis"><p><b class="${x.n}">${esc(x.c.n)} : ${Math.floor(x.d * 100 / x.b)} % du budget</b><br>${E(x.d)} dépensés sur ${E(x.b, { rond: true })}</p><button class="lien" data-a="vue" data-x="budget">Voir</button></div>`).join('')}
     ${s.avenir.length ? `<section class="bloc"><h2>Charges à venir <button class="lien" data-a="vue" data-x="charges">Toutes</button></h2><ul class="lignes">${s.avenir.slice(0, 4).map(c => ligneCharge(c)).join('')}</ul></section>` : ''}
@@ -100,13 +99,14 @@ const vues = {
   },
 
   budget() {
+    if (ui.budget === 'arbre') return `${tete('Budget')}<section class="bloc" style="padding-top:0">${moisNav()}${segBudget()}${dessinerArbre()}</section>`;
     const com = ui.budget === 'commun', d = C.parCategorie(com ? C.communes(S.docs, ui.mois) : C.perso(S.docs, S.moi, S.moi, ui.mois));
     const b = (com ? C.reglagesDu(S.docs, ui.mois).bud : prefs().bud) || {}, cs = categories(true).filter(c => !c.off || d[c.id]);
     const tb = C.somme(cs, c => b[c.id] || 0), td = C.somme(cs, c => d[c.id] || 0);
     return `${tete('Budget')}<section class="bloc" style="padding-top:0">${moisNav()}
-      <div class="seg"><button data-a="budget" data-x="commun" aria-pressed="${com}">Commun</button><button data-a="budget" data-x="perso" aria-pressed="${!com}">Mes perso</button></div>
+      ${segBudget()}
       <p style="margin:16px 0 4px;font-size:19px"><b>${E(td)}</b> dépensés${tb ? ` sur ${E(tb, { rond: true })}` : ''}</p>
-      <p class="note">${com ? 'Hors charges fixes. Touche une ligne pour changer son montant.' : 'Tes budgets perso ne sont visibles que de toi. Touche une ligne pour fixer un montant.'}</p>
+      <p class="note">${com ? 'Hors charges fixes. Touche une ligne pour changer son montant ou supprimer la catégorie.' : 'Tes budgets perso ne sont visibles que de toi. Touche une ligne pour fixer un montant.'}</p>
       <ul class="lignes">${cs.map(c => {
         const x = d[c.id] || 0, m = b[c.id] || 0, n = C.niveau(x, m), r = m - x;
         return `<li><button class="bud" data-a="montantbudget" data-x="${esc(c.id)}"><span class="h">${icone(c.ic)}<span>${esc(c.n)}</span><span>${E(x)}</span></span>
@@ -114,25 +114,24 @@ const vues = {
       }).join('')}</ul><button class="btn s l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button></section>`;
   },
 
-  equilibre() {
-    const q = C.equilibre(S.docs, ui.jour), m = C.equilibreMois(S.docs, ui.mois, ui.jour);
-    const l = [...C.communes(S.docs, ui.mois).filter(e => e.p !== 'j')].sort((x, y) => y.d.localeCompare(x.d));
-    const td = (t, f, c = '') => `<tr class="${c}"><td>${t}</td>${SLOTS.map(s => `<td>${f(s)}</td>`).join('')}</tr>`;
-    return `${tete('Équilibre')}<section class="bloc" style="padding-top:8px">
-      <p style="font-size:26px;line-height:1.2;font-weight:600">${phraseSolde(q)}</p>
-      <p class="note" style="margin:6px 0 14px">Solde cumulé depuis le début, remboursements déduits.</p>
-      ${q.doit ? `<button class="btn l" data-a="rembourser">${icone('ok')}Remboursé</button>` : ''}</section>
-    <section class="bloc">${moisNav()}<table><tr><th>Payé en commun</th>${SLOTS.map(s => `<th>${N(s)}</th>`).join('')}</tr>
-      ${td('Avec son compte', s => E(m.paye[s]))}${td(`Part due (${s2(C.reglagesDu(S.docs, ui.mois).bp)})`, s => E(m.du[s]))}${td('Écart du mois', s => E(m.solde[s], { signe: true }), 't')}</table>
-      <p class="note">Le compte joint est alimenté par chacun, il ne crée donc pas de dette. Les dépenses perso ne comptent jamais ici.</p></section>
-    ${l.length ? `<section class="bloc"><h2>Dépenses comptées ${esc(deMois(ui.mois))}</h2><ul class="lignes">${l.map(ligne).join('')}</ul></section>` : ''}
-    <section class="bloc"><h2>Remboursements</h2>${q.remboursements.length ? `<ul class="lignes">${q.remboursements.map(r => `<li class="lig"><span class="rond">${icone('ok')}</span><span><b>${N(r.p)} ${aNom(C.autre(r.p))}</b><small>${jourTxt(r.d)}</small></span><span class="m">${E(r.m)}<small><button class="lien" style="min-height:32px;font-size:14px" data-a="supprremb" data-x="${esc(r.id)}">Supprimer</button></small></span></li>`).join('')}</ul>` : '<p class="vide">Aucun remboursement pour l’instant.</p>'}</section>`;
+  qui() {
+    const tout = C.payes(S.docs, ui.mois, ui.jour), par = C.parCategorie(tout), cs = Object.keys(par).sort((u, v) => par[v] - par[u]), f = cs.includes(ui.qui) ? ui.qui : 'tout';
+    const lib = k => k === '#charges' ? 'Charges fixes' : cat(k).n, l = tout.filter(e => f === 'tout' || e.c === f), t = C.parPersonne(l), ec = t.a - t.b, s = synth();
+    const nb = x => { const n = l.filter(e => e.p === x).length; return n > 1 ? `${n} paiements` : n ? '1 paiement' : 'aucun paiement'; };
+    return `${tete('Qui a payé quoi')}<section class="bloc" style="padding-top:0">${moisNav()}
+      ${cs.length > 1 ? `<div class="puces">${['tout', ...cs].map(k => `<button data-a="qui" data-x="${esc(k)}" aria-pressed="${k === f}">${k === 'tout' ? 'Tout' : esc(lib(k))}</button>`).join('')}</div>` : ''}</section>
+    <section class="deux" style="margin-top:12px">${SLOTS.map(x => `<div>${esc(nom(x))} a payé<strong>${E(t[x])}</strong><small>${nb(x)}</small></div>`).join('')}</section>
+    <section class="bloc" style="padding-top:14px"><p style="font-size:18px">${!l.length ? 'Aucune dépense commune payée avec vos comptes ce mois-ci.' : ec ? `${N(ec > 0 ? 'a' : 'b')} a payé <b>${E(Math.abs(ec))}</b> de plus.` : 'Vous avez payé autant l’un que l’autre.'}</p>
+      ${f === 'tout' && cs.length > 1 ? `<table style="margin-top:8px"><tr><th></th>${SLOTS.map(x => `<th>${N(x)}</th>`).join('')}</tr>${cs.map(k => [k, C.parPersonne(tout.filter(e => e.c === k))]).sort((u, v) => v[1].a + v[1].b - u[1].a - u[1].b).map(([k, v]) => `<tr><td>${esc(lib(k))}</td><td>${E(v.a)}</td><td>${E(v.b)}</td></tr>`).join('')}</table>` : ''}</section>
+    ${l.length ? `<section class="bloc"><h2>${f === 'tout' ? 'Paiements' : esc(lib(f))} ${esc(deMois(ui.mois))}</h2><ul class="lignes">${l.map(e => `<li><button class="lig" data-a="${e.charge ? 'charge' : 'depense'}" data-x="${esc(e.id)}"><span class="date ${e.p}">${quantieme(e.d)}</span><span><b>${esc(e.n || lib(e.c))}</b><small>${N(e.p)}${e.n ? ' · ' + esc(lib(e.c)) : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`).join('')}</ul></section>` : ''}
+    <section class="bloc"><h2>À verser sur le compte joint <button class="lien" data-a="vue" data-x="charges">Charges</button></h2>
+      ${s.verser.a + s.verser.b ? `<p style="font-size:18px">${N('a')} <b>${E(s.verser.a)}</b> et ${N('b')} <b>${E(s.verser.b)}</b></p><p class="note">Le total des charges fixes ${esc(deMois(ui.mois))} payées par le compte joint : loyer, énergie, assurances, abonnements…</p>` : '<p class="note">Ajoute vos charges fixes pour calculer le virement de début de mois.</p>'}</section>`;
   },
 
   plus() {
     const it = [['depenses', 'liste', 'Toutes les dépenses', 'Modifier, supprimer, exporter'], ['charges', 'charges', 'Charges fixes', `${E(synth().tCharges)} ce mois-ci`],
       ['epargne', 'epargne', 'Objectifs d’épargne', 'Progression et mensualité'], ['bilan', 'bilan', 'Bilan mensuel', 'Comparé au mois précédent'],
-      ['#revenus', 'banque', 'Revenus et répartition', 'Modifiables chaque mois'], ['categories', 'cat', 'Catégories et confidentialité', `Ce que ${esc(nom(C.autre(S.moi)))} voit de ton perso`], ['compte', 'reglages', 'Compte et données', 'Prénoms, invitation, export complet']];
+      ['#revenus', 'banque', 'Revenus et compte joint', 'Salaires et part de chacun'], ['categories', 'cat', 'Catégories', `Ajouter, supprimer, ce que ${esc(nom(C.autre(S.moi)))} voit`], ['compte', 'reglages', 'Compte et données', 'Prénoms, invitation, export complet']];
     return `${tete('Plus')}<section class="bloc" style="padding-top:4px"><ul class="lignes">${it.map(([v, i, t, d]) => `<li><button class="lig" data-a="${v[0] === '#' ? v.slice(1) : 'vue'}" data-x="${v}"><span class="rond">${icone(i)}</span><span><b>${t}</b><small>${d}</small></span>${icone('droite')}</button></li>`).join('')}</ul></section>`;
   },
 
@@ -140,7 +139,7 @@ const vues = {
     const s = synth();
     return `${tete('Charges fixes', 'plus')}<section class="bloc" style="padding-top:0">${moisNav()}
       <p style="font-size:19px"><b>${E(s.tCharges)}</b> dont <b>${E(s.aVenir)}</b> à venir</p>
-      ${s.joint.a + s.joint.b ? `<p class="note">À verser sur le compte joint : ${N('a')} ${E(s.joint.a)}, ${N('b')} ${E(s.joint.b)}.</p>` : ''}
+      ${s.verser.a + s.verser.b ? `<p class="note">À verser sur le compte joint : ${N('a')} ${E(s.verser.a)}, ${N('b')} ${E(s.verser.b)}.</p>` : ''}
       <ul class="lignes">${s.charges.map(c => ligneCharge(c)).join('') || '<li class="vide">Aucune charge fixe ce mois-ci.</li>'}</ul>
       <button class="btn l" style="margin-top:12px" data-a="charge">${icone('plus')}Ajouter une charge</button></section>`;
   },
@@ -174,12 +173,14 @@ const vues = {
   },
 
   categories() {
-    const v = visibles();
-    return `${tete('Catégories', 'plus')}<section class="bloc" style="padding-top:4px"><h2>Ce que ${esc(nom(C.autre(S.moi)))} voit de ton perso</h2>
+    const v = visibles(), off = categories(true).filter(c => c.off);
+    return `${tete('Catégories', 'plus')}<section class="bloc" style="padding-top:4px"><p class="note">Touche une catégorie pour la renommer ou la supprimer.</p>
+      <ul class="lignes">${categories().map(c => `<li><button class="lig" data-a="categorie" data-x="${esc(c.id)}"><span class="rond">${icone(c.ic)}</span><b>${esc(c.n)}</b>${icone('droite')}</button></li>`).join('')}</ul>
+      <button class="btn l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button></section>
+    ${off.length ? `<section class="bloc"><h2>Supprimées</h2><ul class="lignes">${off.map(c => `<li class="inter"><span class="note">${esc(c.n)}</span><button class="lien" data-a="remettre" data-x="${esc(c.id)}">Remettre</button></li>`).join('')}</ul></section>` : ''}
+    <section class="bloc"><h2>Ce que ${esc(nom(C.autre(S.moi)))} voit de ton perso</h2>
       <p class="note">Coché : le détail de chaque dépense perso de la catégorie. Décoché : seulement son montant, fondu dans ton total perso. Le réglage vaut aussi pour les dépenses déjà saisies.</p>
-      <ul class="lignes">${categories().map(c => `<li><label class="inter"><span style="display:flex;gap:12px;align-items:center">${icone(c.ic)}${esc(c.n)}</span><input type="checkbox" role="switch" data-c="visible" data-x="${esc(c.id)}" ${v[c.id] ? 'checked' : ''}></label></li>`).join('')}</ul></section>
-    <section class="bloc"><h2>Nos catégories ajoutées</h2><ul class="lignes">${categories().filter(c => c.libre).map(c => `<li><button class="lig" data-a="categorie" data-x="${esc(c.id)}"><span class="rond">${icone('cat')}</span><b>${esc(c.n)}</b><span class="note">Modifier</span></button></li>`).join('') || '<li class="vide">Aucune pour l’instant.</li>'}</ul>
-      <button class="btn l" data-a="categorie">${icone('plus')}Ajouter une catégorie</button></section>`;
+      <ul class="lignes">${categories().map(c => `<li><label class="inter"><span style="display:flex;gap:12px;align-items:center">${icone(c.ic)}${esc(c.n)}</span><input type="checkbox" role="switch" data-c="visible" data-x="${esc(c.id)}" ${v[c.id] ? 'checked' : ''}></label></li>`).join('')}</ul></section>`;
   },
 
   compte() {
@@ -191,9 +192,50 @@ const vues = {
       ${S.demo ? '<button class="btn s l" data-a="reinit">Remettre les données de démonstration</button>' : `<button class="btn d l" data-a="sortir">${icone('sortir')}Se déconnecter</button>`}</section>`;
   },
 };
-const s2 = bp => `${bp / 100} / ${(10000 - bp) / 100}`;
 const etatSynchro = () => S.horsLigne ? (S.attente ? 'Hors ligne : tes ajouts partiront dès le retour du réseau.' : 'Hors ligne : dernières données connues.') : S.attente ? 'Synchronisation en cours…' : 'Synchronisé.';
 const ligneCharge = c => `<li><button class="lig" data-a="charge" data-x="${esc(c.id)}"><span class="rond">${icone(c.d > ui.jour ? 'charges' : 'ok')}</span><span><b>${esc(c.n)}</b><small>${c.d > ui.jour ? 'le' : 'prélevé le'} ${quantieme(c.d)} · ${N(c.p)}</small></span><span class="m">${E(c.m)}</span></button></li>`;
+
+/* ---------- Arbre du budget ---------- */
+const segBudget = () => `<div class="seg">${[['arbre', 'Arbre'], ['commun', 'Commun'], ['perso', 'Mes perso']].map(([k, t]) => `<button data-a="budget" data-x="${k}" aria-pressed="${ui.budget === k}">${t}</button>`).join('')}</div>`;
+const GROUPES = { charges: 'Charges fixes', commun: 'En commun', perso: 'Perso', epargne: 'Épargne', reste: 'Reste' };
+function dessinerArbre() {
+  const t = C.arbre(S.docs, S.moi, ui.mois, ui.jour);
+  if (!t.revenus) return `<p class="vide" style="margin-top:14px">Indique vos revenus ${esc(deMois(ui.mois))} pour voir où part l’argent.</p><button class="btn l" data-a="revenus">Indiquer nos revenus</button>`;
+  const W = Math.min(innerWidth, 560) - 40, L = 8, X = [0, Math.round(W * .3), Math.round(W * .64)], MIN = 40, k = 330 / t.total;
+  const lib = x => x.n || (x.k[0] === 'd' ? cat(x.k.slice(2)).n : x.k === 'r:' ? 'Reste' : nom(x.k.slice(2)));
+  // Colonne de droite : une place d'au moins 40 px par poste, pour que chaque nom reste lisible.
+  let y = 0;
+  const g = t.groupes.map(x => { const f = x.f.map(e => { const h = Math.max(2, e.m * k), p = Math.max(h, MIN), r = { ...e, h, y: y + (p - h) / 2, c: y + p / 2 }; y += p + 4; return r; }); y += 10; return { ...x, f }; });
+  // Colonne du milieu : chaque groupe est centré sur ses postes, sans se chevaucher.
+  let bas = 0;
+  for (const x of g) { x.h = Math.max(2, x.m * k); const p = Math.max(x.h, MIN), c = (x.f[0].c + x.f.at(-1).c) / 2; x.haut = Math.max(bas, c - p / 2); bas = x.haut + p + 6; x.y = x.haut + (p - x.h) / 2; }
+  const H = Math.max(y - 14, bas - 6, 330 + 2 * t.sources.length); let y0 = (H - 330 - 2 * (t.sources.length - 1)) / 2, ys = y0;
+  const ruban = (x1, a, h1, x2, b, h2, c, on) => { const m = (x1 + x2) / 2; return `<path class="${on ? '' : 'pale'}" style="fill:var(${c})" d="M${x1} ${a}C${m} ${a} ${m} ${b} ${x2} ${b}V${b + h2}C${m} ${b + h2} ${m} ${a + h1} ${x1} ${a + h1}Z"/>`; };
+  const barre = (x, a, h, c) => `<rect x="${x}" y="${a}" width="${L}" height="${h}" rx="2" style="fill:var(${c})"/>`;
+  const mot = (x, c, l, n, m, cle) => `<${cle ? `button data-a="feuille" data-x="${esc(cle)}" aria-pressed="${ui.feuille === cle}"` : 'div'} class="mot" style="left:${x}px;top:${c - 20}px;width:${l}px"><span>${esc(n)}</span><b>${E(m, { rond: true })}</b></${cle ? 'button' : 'div'}>`;
+  let r = '', b = '', mots = '', bs = 0, choisi = null;
+  for (const x of t.sources) { const h = x.m * k, c = x.k === 'trop' ? '--plein' : `--${x.k}-f`; b += barre(X[0], ys, h, c); x.c = ys + h / 2; bs = Math.max(x.c, bs + (bs ? MIN : 0)); mots += mot(X[0] + L + 6, bs, X[1] - L - 10, x.k === 'trop' ? 'Dépassement' : nom(x.k), x.m); ys += h + 2; }
+  for (const x of g) {
+    const c = '--g-' + x.k, dans = ui.feuille === x.k || x.f.some(e => ui.feuille === e.k), libre = !ui.feuille;
+    if (ui.feuille === x.k) choisi = [GROUPES[x.k], x.m];
+    r += ruban(X[0] + L, y0, x.m * k, X[1], x.y, x.h, c, libre || dans); y0 += x.m * k;
+    b += barre(X[1], x.y, x.h, c); mots += mot(X[1] + L + 6, x.haut + Math.max(x.h, MIN) / 2, X[2] - X[1] - L - 10, GROUPES[x.k], x.m, x.k);
+    let yg = x.y;
+    for (const e of x.f) {
+      const hg = x.h * e.m / x.m, ce = /^[pr]:[ab]$/.test(e.k) ? `--${e.k[2]}-f` : c;
+      if (ui.feuille === e.k) choisi = [(x.k === 'perso' ? 'Perso ' : x.k === 'reste' && e.k !== 'r:' ? 'Reste ' : '') + (x.k === 'perso' || (x.k === 'reste' && e.k !== 'r:') ? deNom(e.k[2]) : lib(e)), e.m];
+      r += ruban(X[1] + L, yg, hg, X[2], e.y, e.h, c, libre || ui.feuille === x.k || ui.feuille === e.k); yg += hg;
+      b += barre(X[2], e.y, e.h, ce); mots += mot(X[2] + L + 6, e.c, W - X[2] - L - 6, lib(e), e.m, e.k);
+    }
+  }
+  const pc = m => (Math.round(m * 1000 / t.revenus) / 10).toLocaleString('fr-FR');
+  return `<p class="dit" aria-live="polite">${choisi ? `<b>${esc(choisi[0])}</b> : ${E(choisi[1])}, soit ${pc(choisi[1])} % de vos revenus` : `<b>${E(t.revenus, { rond: true })}</b> de revenus. Touche un poste pour voir sa part.`}</p>
+    <div class="arbre" style="height:${H}px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${r}${b}</svg>${mots}</div>
+    <p class="note" style="margin-top:14px">Charges du mois entier, dépenses déjà saisies et épargne prévue.</p>
+    <button class="btn s l" style="margin-top:12px" data-a="charge">${icone('plus')}Ajouter une charge fixe</button>`;
+}
+let largeur = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== largeur) { largeur = innerWidth; if (S.phase === 'pret') afficher(); } });
 
 /* ---------- Écrans avant le budget ---------- */
 const champ = (n, l, a = '') => `<label class="ch">${l}<input name="${n}" id="f-${n}" ${a}></label>`;
@@ -207,7 +249,7 @@ const avant = {
     <button class="lien" data-a="sortir">Changer de compte</button></section>`,
   depart: () => `<section class="accueil0"><h1>Les bases</h1><p>Tout se modifie plus tard, mois par mois.</p><form data-f="depart"><div class="cote">${champ('ra', `Revenu net ${esc(deNom('a'))}`, 'required inputmode="decimal" placeholder="0,00"')}${champ('rb', `Revenu net ${esc(deNom('b'))}`, 'required inputmode="decimal" placeholder="0,00"')}</div>
     <div class="cote">${champ('loyer', 'Loyer', 'inputmode="decimal" placeholder="0,00"')}${champ('jour', 'Prélevé le', 'type="number" inputmode="numeric" min="1" max="31" value="5"')}</div>
-    <p class="note">Les dépenses communes sont partagées 50 / 50 et le loyer est payé par le compte joint.</p><p class="err" hidden></p><button class="btn l">Commencer</button></form></section>`,
+    <p class="note">Le loyer est payé par le compte joint, que vous alimentez moitié-moitié.</p><p class="err" hidden></p><button class="btn l">Commencer</button></form></section>`,
 };
 
 /* ---------- Affichage ---------- */
@@ -229,8 +271,8 @@ function afficher() {
   ecran = '';
   const y = scrollY, act = document.activeElement, foc = act?.dataset?.a && app.contains(act) ? [act.dataset.a, act.dataset.x] : null;
   app.innerHTML = (S.demo ? `<div class="demo"><span>Démo : téléphone ${esc(deNom(S.moi))}</span><button data-a="telephone">Voir celui ${esc(deNom(C.autre(S.moi)))}</button></div>` : '') + vues[ui.vue]();
-  const parent = ['accueil', 'budget', 'equilibre'].includes(ui.vue) ? ui.vue : 'plus';
-  nav.innerHTML = [['accueil', 'accueil', 'Accueil'], ['budget', 'budget', 'Budget'], null, ['equilibre', 'equilibre', 'Équilibre'], ['plus', 'menu', 'Plus']].map(n => n
+  const parent = ['accueil', 'budget', 'qui'].includes(ui.vue) ? ui.vue : 'plus';
+  nav.innerHTML = [['accueil', 'accueil', 'Accueil'], ['budget', 'budget', 'Budget'], null, ['qui', 'joint', 'Qui paie'], ['plus', 'menu', 'Plus']].map(n => n
     ? `<button data-a="vue" data-x="${n[0]}" ${parent === n[0] ? 'aria-current="page"' : ''}>${icone(n[1])}${n[2]}</button>`
     : `<button class="plus" data-a="depense" aria-label="Ajouter une dépense">${icone('plus')}</button>`).join('');
   scrollTo(0, y);
@@ -268,7 +310,7 @@ function feuilleDepense(e) {
   if (e?.perso && e.p !== S.moi) return dire(`Seule la personne concernée peut modifier son perso.`);
   let der = 'courses'; try { der = localStorage.getItem('budget-cat') || der; } catch {}
   const cs = categories().concat(e && cat(e.c).off ? [{ id: e.c, ...cat(e.c) }] : []);
-  const st = { sc: e?.perso ? 'perso' : 'commun', p: e && !e.perso ? e.p : S.moi, c: e?.c || (cs.some(c => c.id === der) ? der : 'courses') };
+  const st = { sc: e?.perso ? 'perso' : 'commun', p: e && !e.perso ? e.p : S.moi, c: e?.c || (cs.some(c => c.id === der) ? der : cs[0].id) };
   let txt = e ? valeur(e.m).replace(/,00$/, '') : '', neuf = !!e;
   const touches = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '<'];
   const f = ouvrir(e ? 'Modifier la dépense' : 'Nouvelle dépense', `<p class="montant" aria-live="polite"></p>
@@ -282,7 +324,7 @@ function feuilleDepense(e) {
   const montrer = () => { aff.textContent = (txt || '0') + ' €'; aff.classList.toggle('zero', !C.lireMontant(txt)); };
   const payeur = () => {
     qui.innerHTML = st.sc === 'commun' ? segm('p', payeurs(), st.p)
-      : `<p class="note" style="min-height:48px;display:grid;align-content:center">Payée par toi, hors équilibre. ${esc(nom(C.autre(S.moi)))} en verra ${visibles()[st.c] ? 'le détail' : 'seulement le montant, dans ton total perso'}.</p>`;
+      : `<p class="note" style="min-height:48px;display:grid;align-content:center">Payée par toi et pour toi. ${esc(nom(C.autre(S.moi)))} en verra ${visibles()[st.c] ? 'le détail' : 'seulement le montant, dans ton total perso'}.</p>`;
   };
   const taper = t => {
     if (neuf) { txt = t === '<' ? txt : ''; neuf = false; }
@@ -323,7 +365,7 @@ function feuilleDepense(e) {
 function feuilleRevenus() {
   const r = C.reglagesDu(S.docs, ui.mois), m = ui.mois;
   const f = ouvrir(`Revenus ${esc(deMois(m))}`, `<div class="cote">${chMontant('ra', `Net ${esc(deNom('a'))}`, r.inc.a)}${chMontant('rb', `Net ${esc(deNom('b'))}`, r.inc.b)}</div>
-    <label class="ch">Répartition des dépenses communes<input type="range" name="bp" min="0" max="100" step="1" value="${r.bp / 100}" style="border:0;padding:0"></label><p class="rep" style="font-size:18px;font-weight:650"></p>
+    <label class="ch">Part de chacun sur le compte joint<input type="range" name="bp" min="0" max="100" step="1" value="${r.bp / 100}" style="border:0;padding:0"></label><p class="rep" style="font-size:18px;font-weight:650"></p>
     <button type="button" class="btn s p" data-prorata>Au prorata des revenus</button>${portee(m)}<button class="btn l">Enregistrer</button>`);
   const rep = () => { f.querySelector('.rep').innerHTML = `${N('a')} ${f.bp.value} % · ${N('b')} ${100 - f.bp.value} %`; };
   f.bp.oninput = rep; rep();
@@ -333,13 +375,14 @@ function feuilleRevenus() {
     const a = C.lireMontant(f.ra.value || '0'), b = C.lireMontant(f.rb.value || '0');
     if (a === null || b === null) return erreur(f, 'Un des revenus n’est pas un montant valable.');
     const seul = seulement(f, m), bp = Number(f.bp.value) * 100; fermer();
-    ecrire([opReglages({ ...r, inc: { a, b }, bp }, m, seul)], 'Revenus et répartition enregistrés.');
+    ecrire([opReglages({ ...r, inc: { a, b }, bp }, m, seul)], 'Revenus et part de chacun enregistrés.');
   };
 }
 
 function feuilleBudget(c) {
   const com = ui.budget === 'commun', r = C.reglagesDu(S.docs, ui.mois), v = com ? r.bud?.[c] : prefs().bud?.[c], m = ui.mois;
-  const f = ouvrir(`Budget ${esc(cat(c).n)}`, `${chMontant('m', com ? 'Montant commun par mois' : 'Mon montant perso par mois', v)}${com ? portee(m) : ''}<button class="btn l">Enregistrer</button>`);
+  const f = ouvrir(`Budget ${esc(cat(c).n)}`, `${chMontant('m', com ? 'Montant commun par mois' : 'Mon montant perso par mois', v)}${com ? portee(m) : ''}<button class="btn l">Enregistrer</button>${cat(c).off ? '' : '<button type="button" class="btn s l" data-cat>Renommer ou supprimer la catégorie</button>'}`);
+  f.querySelector('[data-cat]')?.addEventListener('click', () => feuilleCategorie(c));
   f.onsubmit = ev => {
     ev.preventDefault();
     const x = C.lireMontant(f.m.value || '0'); if (x === null) return erreur(f, 'Ce montant n’est pas valable.');
@@ -389,29 +432,20 @@ function feuilleObjectif(i) {
 }
 function feuilleVerser(i) {
   const o = S.docs.shared.objectifs.e[i], s = C.objectif(o, C.moisDe(ui.jour)), st = { p: 'j' };
-  const f = ouvrir(`Verser pour ${esc(o.n)}`, `${chMontant('m', 'Montant', Math.max(0, s.requis - s.verse))}${segm('p', payeurs(), st.p)}<p class="note">L’app note le versement, elle ne déplace pas d’argent. L’épargne n’entre pas dans l’équilibre.</p><button class="btn l">Enregistrer</button>`);
+  const f = ouvrir(`Verser pour ${esc(o.n)}`, `${chMontant('m', 'Montant', Math.max(0, s.requis - s.verse))}${segm('p', payeurs(), st.p)}<p class="note">L’app note le versement, elle ne déplace pas d’argent.</p><button class="btn l">Enregistrer</button>`);
   brancherSeg(f, st);
   f.onsubmit = ev => {
     ev.preventDefault(); const m = C.lireMontant(f.m.value); if (!m) return erreur(f, 'Indique un montant.');
     fermer(); ecrire([{ doc: ['shared', 'objectifs'], champ: ['e', i, 'c', id()], val: { m, p: st.p, d: ui.jour } }], `${E(m)} versés pour ${o.n}.`);
   };
 }
-function feuilleRembourser() {
-  const q = C.equilibre(S.docs, ui.jour); if (!q.doit) return;
-  const f = ouvrir('Remboursement', `<p style="font-size:19px">${N(q.doit)} a remboursé ${aNom(C.autre(q.doit))}</p>${chMontant('m', 'Montant', q.montant)}<p class="note">Fais le virement avec ta banque : l’app garde seulement la trace. Tu peux indiquer un remboursement partiel.</p><button class="btn l">Confirmer</button>`);
-  f.onsubmit = ev => {
-    ev.preventDefault(); const m = C.lireMontant(f.m.value);
-    if (!m) return erreur(f, 'Indique un montant.');
-    if (m > q.montant) return erreur(f, `Le montant dépasse les ${E(q.montant)} dus.`);
-    // Même numéro si vous appuyez tous les deux en même temps : un seul remboursement est compté.
-    const n = Math.max(0, ...q.remboursements.map(r => r.q || 0)) + 1;
-    fermer(); ecrire([{ doc: ['shared', 'reglements'], champ: ['e', 'r' + n], val: { m, p: q.doit, d: ui.jour, q: n } }], `Remboursement de ${E(m)} enregistré.`);
-  };
-}
 function feuilleCategorie(i) {
   const c = i && cat(i), doc = ['shared', 'config'];
-  const f = ouvrir(c ? 'Modifier la catégorie' : 'Nouvelle catégorie', `${champ('n', 'Nom', `maxlength="18" value="${esc(c?.n)}" placeholder="Animaux"`)}<button class="btn l">Enregistrer</button>${c ? '<button type="button" class="btn d l" data-suppr>Retirer cette catégorie</button><p class="note">Les dépenses déjà saisies la gardent.</p>' : ''}`);
-  f.querySelector('[data-suppr]')?.addEventListener('click', () => { fermer(); ecrire([{ doc, champ: ['cats', i, 'off'], val: true }], `Catégorie ${c.n} retirée.`); });
+  const f = ouvrir(c ? 'Modifier la catégorie' : 'Nouvelle catégorie', `${champ('n', 'Nom', `maxlength="18" value="${esc(c?.n)}" placeholder="Animaux"`)}<button class="btn l">Enregistrer</button>${c ? '<button type="button" class="btn d l" data-suppr>Supprimer cette catégorie</button><p class="note">Elle disparaît chez vous deux. Les dépenses déjà saisies sont gardées, et tu peux la remettre depuis Plus, Catégories.</p>' : ''}`);
+  f.querySelector('[data-suppr]')?.addEventListener('click', () => {
+    if (categories().length < 2) return erreur(f, 'Garde au moins une catégorie.');
+    fermer(); ecrire([{ doc, champ: ['cats', i, 'off'], val: true }], `Catégorie ${c.n} supprimée.`);
+  });
   f.onsubmit = ev => {
     ev.preventDefault(); const n = f.n.value.trim(); if (!n) return erreur(f, 'Donne un nom à la catégorie.');
     if (categories().some(x => x.id !== i && x.n.toLowerCase() === n.toLowerCase())) return erreur(f, 'Cette catégorie existe déjà.');
@@ -441,7 +475,7 @@ function changerVisible(c, oui) {
 /* ---------- Export ---------- */
 async function exporter(quoi) {
   const eur = c => (c < 0 ? '-' : '') + Math.floor(Math.abs(c) / 100) + ',' + String(Math.abs(c) % 100).padStart(2, '0'), cour = C.moisDe(ui.jour);
-  const L = [], fr = d => d.split('-').reverse().join('/'), q = C.equilibre(S.docs, ui.jour);
+  const L = [], fr = d => d.split('-').reverse().join('/'), remb = Object.values(S.docs.shared.reglements?.e || {});
   const cles = [...Object.keys(S.docs.shared), ...Object.keys(S.docs.priv), ...SLOTS.flatMap(s => Object.keys(S.docs.visible[s]))].filter(k => k.startsWith('m-')).map(k => k.slice(2))
     .concat(Object.values(S.docs.shared.charges?.e || {}).flatMap(c => Object.keys(c.v))).sort();
   const mois = quoi === 'mois' ? [ui.mois] : [];
@@ -451,7 +485,7 @@ async function exporter(quoi) {
     for (const c of C.chargesDu(S.docs, m)) if (c.d <= ui.jour) L.push([c.d, 'Charge fixe', c.n, 'Charges fixes', eur(c.m), nom(c.p)]);
     const o = C.autre(S.moi), h = C.masque(S.docs, S.moi, o, m);
     if (h) L.push([`${m}-${C.nbJours(m)}`, 'Total perso sans détail', '', '', eur(h), nom(o)]);
-    for (const r of q.remboursements) if (C.moisDe(r.d) === m) L.push([r.d, 'Remboursement', `à ${nom(C.autre(r.p))}`, '', eur(r.m), nom(r.p)]);
+    for (const r of remb) if (C.moisDe(r.d) === m) L.push([r.d, 'Remboursement', `à ${nom(C.autre(r.p))}`, '', eur(r.m), nom(r.p)]);
     for (const x of Object.values(S.docs.shared.objectifs?.e || {})) for (const v of Object.values(x.c || {})) if (C.moisDe(v.d) === m) L.push([v.d, 'Épargne', x.n, '', eur(v.m), nom(v.p)]);
   }
   L.sort((x, y) => x[0].localeCompare(y[0]));
@@ -469,12 +503,13 @@ async function exporter(quoi) {
 const actions = {
   vue: x => { toast.innerHTML = ''; ui.vue = x; if (x === 'accueil') ui.mois = C.moisDe(ui.jour); afficher(); scrollTo(0, 0); },
   mois: x => { ui.mois = C.decaler(ui.mois, Number(x)); afficher(); },
-  budget: x => { ui.budget = x; afficher(); }, filtre: x => { ui.filtre = x; afficher(); },
+  budget: x => { ui.budget = x; ui.feuille = null; afficher(); }, filtre: x => { ui.filtre = x; afficher(); },
   depense: x => feuilleDepense(x ? toutes(ui.mois).find(e => e.id === x) : null),
   charge: x => feuilleCharge(x ? C.chargesDu(S.docs, ui.mois).find(c => c.id === x) : null),
-  montantbudget: feuilleBudget, rembourser: feuilleRembourser, revenus: feuilleRevenus, objectif: feuilleObjectif, verser: feuilleVerser,
+  montantbudget: feuilleBudget, revenus: feuilleRevenus, objectif: feuilleObjectif, verser: feuilleVerser,
   categorie: feuilleCategorie, prenoms: feuillePrenoms, inviter: feuilleInviter, export: exporter,
-  supprremb: x => ecrire([{ doc: ['shared', 'reglements'], champ: ['e', x], val: undefined }], 'Remboursement supprimé.'),
+  qui: x => { ui.qui = x; afficher(); }, feuille: x => { ui.feuille = ui.feuille === x ? null : x; afficher(); },
+  remettre: x => ecrire([{ doc: ['shared', 'config'], champ: ['cats', x, 'off'], val: undefined }], `Catégorie ${cat(x).n} remise.`),
   telephone: () => store.changerTelephone(), reinit: () => { store.reinitialiser(); dire('Données de démonstration remises.'); },
   auth: () => { ui.auth = ui.auth === 'inscription' ? 'connexion' : 'inscription'; afficher(); },
   async oublie() {
@@ -522,7 +557,12 @@ document.addEventListener('visibilitychange', () => {
 let conf = config; try { conf = window.BUDGET_CONFIG || config; } catch {}
 if (conf) {
   stockageFirebase(changer, conf, dire).then(s => { store = s; }).catch(e => { app.innerHTML = `<p class="attente">${esc(enClair(e))}</p>`; });
-  if (!conf.emulateur && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!conf.emulateur && 'serviceWorker' in navigator) {
+    // Une nouvelle version s'affiche dès qu'elle est prête, sauf pendant une saisie.
+    const deja = navigator.serviceWorker.controller; let fait = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (deja && !fait && !feuille.open && S.phase === 'pret') { fait = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 } else {
   let noms; try { noms = window.BUDGET_NOMS; } catch {}
   store = stockageDemo(changer, depart(noms));
