@@ -100,20 +100,27 @@ const vues = {
   accueil() {
     const s = synth(), qui = C.parPersonne(C.payes(S.docs, ui.mois, ui.jour)), cour = C.moisDe(ui.jour), passe = ui.mois < cour, present = ui.mois === cour;
     const j = C.nbJours(ui.mois) - Number(ui.jour.slice(8)) + 1, l = toutes(ui.mois), al = alertes(ui.mois);
-    const seg = [['--s1', s.depense], ['--s2', s.aVenir], ['--s3', s.epargne.total], ['--s4', Math.max(0, s.reste)]].filter(x => x[1] > 0);
+    const seg = [['--s1', s.tCharges], ['--s2', s.depenses], ['--s3', s.epargne.total], ['--s4', Math.max(0, s.reste)]].filter(x => x[1] > 0);
+    const bud = C.somme(categories(), c => s.reg.bud?.[c.id] || 0), libre = s.apres - bud - s.epargne.total;
+    const rang = (t, n, a, x) => `<li><button class="rl" data-a="${a}" data-x="${esc(x)}"><span>${t}</span><span>${E(n)}</span></button></li>`;
     const chif = (v, t, n) => `<div><i class="pt" style="background:var(${v})"></i>${t}<b>${E(n)}</b></div>`;
     return `<section class="champ">${moisNav('h1')}
       <p>${s.reste < 0 ? 'Nous dépassons de' : passe ? 'Il nous restait' : 'Il nous reste'}</p>
       <p class="gros">${E(Math.abs(s.reste))}</p>
       <p>${s.reste > 0 && present ? (j > 1 ? `soit ${E(Math.floor(s.reste / j / 100) * 100, { rond: true })} par jour jusqu’au ${C.nbJours(ui.mois)}` : 'pour ce dernier jour du mois') : `sur ${E(s.revenus)} de revenus`}</p>
       <div class="barre" aria-hidden="true">${seg.map(([v, n]) => `<i style="flex:${n} 0 0;background:var(${v})"></i>`).join('')}</div>
-      <div class="chiffres">${chif('--s1', 'Total dépensé', s.depense)}${chif('--s2', 'Charges à venir', s.aVenir)}${chif('--s3', passe ? 'Épargné' : 'Épargne prévue', s.epargne.total)}${chif('--s4', passe ? 'Restait' : 'Reste', s.reste)}</div>
+      <div class="chiffres">${chif('--s1', 'Charges fixes', s.tCharges)}${chif('--s2', 'Autres dépenses', s.depenses)}${chif('--s3', passe ? 'Épargné' : 'Épargne prévue', s.epargne.total)}${chif('--s4', passe ? 'Restait' : 'Reste', s.reste)}</div>
     </section>
     <section class="deux">${SLOTS.map(x => `<div>${esc(nom(x))}, reste<strong>${E(s.resteDe[x])}</strong></div>`).join('')}</section>
-    <button class="solde" data-a="vue" data-x="qui"><span><small>Dépenses communes payées par</small>${SLOTS.map(x => `<span class="paye"><i class="pt ${x}"></i>${esc(nom(x))} <b>${E(qui[x])}</b></span>`).join('')}</span>${icone('droite')}</button>
     ${S.code ? `<div class="avis"><p>${esc(nom('b'))} n’a pas encore rejoint le budget.</p><button class="btn p" data-a="inviter">Inviter</button></div>` : ''}
     ${al.map(x => `<div class="avis"><p><b class="${x.n}">${esc(x.c.n)} : ${Math.floor(x.d * 100 / x.b)} % du budget</b><br>${E(x.d)} dépensés sur ${E(x.b, { rond: true })}</p><button class="lien" data-a="vue" data-x="budget">Voir</button></div>`).join('')}
-    ${s.avenir.length ? `<section class="bloc"><h2>Charges à venir <button class="lien" data-a="vue" data-x="charges">Toutes</button></h2><ul class="lignes">${s.avenir.slice(0, 4).map(c => ligneCharge(c)).join('')}</ul></section>` : ''}
+    <section class="bloc" id="charges"><h2>Charges fixes <button class="lien" data-a="charge">Ajouter</button></h2>
+      ${s.charges.length ? `<ul class="lignes">${s.charges.map(c => rang(esc(c.n), c.m, 'charge', c.id)).join('')}</ul><p class="rl tot"><span>Total</span><span>${E(s.tCharges)}</span></p>` : '<p class="vide">Ajoute loyer, électricité, abonnements… pour voir ce qu’il vous reste ensuite.</p>'}</section>
+    <section class="bloc" id="repartir"><h2>Après les charges fixes</h2>
+      <p class="grand">${E(s.apres)}</p><p class="note">${E(s.revenus)} de revenus moins ${E(s.tCharges)} de charges${passe ? '.' : ', à répartir entre vos catégories et l’épargne.'}</p>
+      ${passe ? '' : `<ul class="lignes" style="margin-top:6px">${rang('Budgets des catégories communes', bud, 'vue', 'budget')}${rang('Épargne prévue', s.epargne.total, 'vue', 'epargne')}</ul>
+      <p class="rl tot"><span>${libre < 0 ? 'Réparti en trop' : 'Encore à répartir'}</span><span${libre < 0 ? ' class="plein"' : ''}>${E(Math.abs(libre))}</span></p>${libre > 0 ? '<p class="note">Vos dépenses perso sont à prendre dans cette somme.</p>' : ''}`}</section>
+    <button class="solde" style="border-top:1px solid var(--trait);margin-top:10px" data-a="vue" data-x="qui"><span><small>Dépenses communes payées par</small>${SLOTS.map(x => `<span class="paye"><i class="pt ${x}"></i>${esc(nom(x))} <b>${E(qui[x])}</b></span>`).join('')}</span>${icone('droite')}</button>
     <section class="bloc"><h2>Dernières dépenses <button class="lien" data-a="vue" data-x="depenses">Toutes</button></h2>
       ${l.length ? `<ul class="lignes">${l.slice(0, 6).map(ligne).join('')}</ul>` : '<p class="vide">Rien ce mois-ci. Le bouton + ajoute une première dépense.</p>'}</section>`;
   },
@@ -154,7 +161,7 @@ const vues = {
     <section class="deux" style="margin-top:12px">${SLOTS.map(x => `<div>${esc(nom(x))} a payé<strong>${E(t[x])}</strong><small>${nb(x)}</small></div>`).join('')}</section>
     <section class="bloc" style="padding-top:14px"><p style="font-size:18px">${!l.length ? 'Aucune dépense commune payée avec vos comptes ce mois-ci.' : ec ? `${N(ec > 0 ? 'a' : 'b')} a payé <b>${E(Math.abs(ec))}</b> de plus.` : 'Vous avez payé autant l’un que l’autre.'}</p>
       ${f === 'tout' && cs.length > 1 ? `<table style="margin-top:8px"><tr><th></th>${SLOTS.map(x => `<th>${N(x)}</th>`).join('')}</tr>${cs.map(k => [k, C.parPersonne(tout.filter(e => e.c === k))]).sort((u, v) => v[1].a + v[1].b - u[1].a - u[1].b).map(([k, v]) => `<tr><td>${esc(lib(k))}</td><td>${E(v.a)}</td><td>${E(v.b)}</td></tr>`).join('')}</table>` : ''}</section>
-    ${l.length ? `<section class="bloc"><h2>${f === 'tout' ? 'Paiements' : esc(lib(f))} ${esc(deMois(ui.mois))}</h2><ul class="lignes">${l.map(e => `<li><button class="lig" data-a="${e.charge ? 'charge' : 'depense'}" data-x="${esc(e.id)}"><span class="date ${e.p}">${quantieme(e.d)}</span><span><b>${esc(e.n || lib(e.c))}</b><small>${N(e.p)}${e.n ? ' · ' + esc(lib(e.c)) : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`).join('')}</ul></section>` : ''}
+    ${l.length ? `<section class="bloc"><h2>${f === 'tout' ? 'Paiements' : esc(lib(f))} ${esc(deMois(ui.mois))}</h2><ul class="lignes">${l.map(e => `<li><button class="lig" data-a="${e.charge ? 'charge' : 'depense'}" data-x="${esc(e.id)}"><span class="date ${e.p}">${e.charge ? icone('charges') : quantieme(e.d)}</span><span><b>${esc(e.n || lib(e.c))}</b><small>${N(e.p)}${e.n ? ' · ' + esc(lib(e.c)) : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`).join('')}</ul></section>` : ''}
     <section class="bloc"><h2>À verser sur le compte joint <button class="lien" data-a="vue" data-x="charges">Charges</button></h2>
       ${s.verser.a + s.verser.b ? `<p style="font-size:18px">${N('a')} <b>${E(s.verser.a)}</b> et ${N('b')} <b>${E(s.verser.b)}</b></p><p class="note">Le total des charges fixes ${esc(deMois(ui.mois))} payées par le compte joint : loyer, énergie, assurances, abonnements…</p>` : '<p class="note">Ajoute vos charges fixes pour calculer le virement de début de mois.</p>'}</section>`;
   },
@@ -169,7 +176,7 @@ const vues = {
   charges() {
     const s = synth();
     return `${tete('Charges fixes', 'plus')}<section class="bloc" style="padding-top:0">${moisNav()}
-      <p style="font-size:19px"><b>${E(s.tCharges)}</b> dont <b>${E(s.aVenir)}</b> à venir</p>
+      <p style="font-size:19px"><b>${E(s.tCharges)}</b> par mois, il reste <b>${E(s.apres)}</b></p>
       ${s.verser.a + s.verser.b ? `<p class="note">À verser sur le compte joint : ${N('a')} ${E(s.verser.a)}, ${N('b')} ${E(s.verser.b)}.</p>` : ''}
       <ul class="lignes">${s.charges.map(c => ligneCharge(c)).join('') || '<li class="vide">Aucune charge fixe ce mois-ci.</li>'}</ul>
       <button class="btn l" style="margin-top:12px" data-a="charge">${icone('plus')}Ajouter une charge</button></section>`;
@@ -226,7 +233,7 @@ const vues = {
   },
 };
 const etatSynchro = () => S.horsLigne ? (S.attente ? 'Hors ligne : tes ajouts partiront dès le retour du réseau.' : 'Hors ligne : dernières données connues.') : S.attente ? 'Synchronisation en cours…' : 'Synchronisé.';
-const ligneCharge = c => `<li><button class="lig" data-a="charge" data-x="${esc(c.id)}"><span class="rond">${icone(c.d > ui.jour ? 'charges' : 'ok')}</span><span><b>${esc(c.n)}</b><small>${c.d > ui.jour ? 'le' : 'prélevé le'} ${quantieme(c.d)} · ${N(c.p)}</small></span><span class="m">${E(c.m)}</span></button></li>`;
+const ligneCharge = c => `<li><button class="lig" data-a="charge" data-x="${esc(c.id)}"><span class="rond">${icone('charges')}</span><span><b>${esc(c.n)}</b><small>${N(c.p)}</small></span><span class="m">${E(c.m)}</span></button></li>`;
 
 /* ---------- Arbre du budget ---------- */
 const segBudget = () => `<div class="seg">${[['commun', 'Commun'], ['perso', 'Mes perso'], ['arbre', 'Arbre']].map(([k, t]) => `<button data-a="budget" data-x="${k}" aria-pressed="${ui.budget === k}">${t}</button>`).join('')}</div>`;
@@ -281,7 +288,7 @@ const avant = {
     <form data-f="rejoindre" style="border-top:1px solid var(--trait);padding-top:18px"><p>Ta moitié l’a déjà créé ?</p>${champ('code', 'Code d’invitation', 'required autocapitalize="characters" autocomplete="off" placeholder="XXXX XXXX XXXX"')}<p class="err" hidden></p><button class="btn s l">Rejoindre avec ce code</button></form>
     <button class="lien" data-a="sortir">Changer de compte</button></section>`,
   depart: () => `<section class="accueil0"><h1>Les bases</h1><p>Tout se modifie plus tard, mois par mois.</p><form data-f="depart"><div class="cote">${champ('ra', `Revenu net ${esc(deNom('a'))}`, 'required inputmode="decimal" placeholder="0,00"')}${champ('rb', `Revenu net ${esc(deNom('b'))}`, 'required inputmode="decimal" placeholder="0,00"')}</div>
-    <div class="cote">${champ('loyer', 'Loyer', 'inputmode="decimal" placeholder="0,00"')}${champ('jour', 'Prélevé le', 'type="number" inputmode="numeric" min="1" max="31" value="5"')}</div>
+    ${champ('loyer', 'Loyer par mois', 'inputmode="decimal" placeholder="0,00"')}
     <p class="note">Le loyer est payé par le compte joint, que vous alimentez moitié-moitié.</p><p class="err" hidden></p><button class="btn l">Commencer</button></form></section>`,
 };
 
@@ -437,19 +444,18 @@ function feuilleBudget(c) {
 
 function feuilleCharge(c) {
   const m = ui.mois, v = c && S.docs.shared.charges.e[c.id].v, st = { p: c?.p || 'j' };
-  const f = ouvrir(c ? 'Modifier la charge' : 'Nouvelle charge fixe', `${champ('n', 'Nom', `maxlength="30" value="${esc(c?.n)}" placeholder="Électricité"`)}<div class="cote">${chMontant('m', 'Montant', c?.m)}${champ('j', 'Prélevée le', `type="number" inputmode="numeric" min="1" max="31" value="${c?.j || ''}" placeholder="1 à 31"`)}</div>
+  const f = ouvrir(c ? 'Modifier la charge' : 'Nouvelle charge fixe', `${champ('n', 'Nom', `maxlength="30" value="${esc(c?.n)}" placeholder="Électricité"`)}${chMontant('m', 'Montant par mois', c?.m)}
     ${segm('p', payeurs(), st.p)}${portee(m)}<button class="btn l">Enregistrer</button>${c ? '<button type="button" class="btn d l" data-arret>Supprimer cette charge</button>' : ''}`);
   brancherSeg(f, st);
   const poser = (cle, val, msg) => ecrire([{ doc: ['shared', 'charges'], champ: ['e', cle], val: Object.keys(val).length ? { v: val } : undefined }], msg);
   f.querySelector('[data-arret]')?.addEventListener('click', () => { const seul = seulement(f, m); fermer(); poser(c.id, C.changerDes(v, m, null, seul), `${c.n} supprimée ${seul ? 'en ' + moisSeul(m) : 'à partir ' + deMois(m)}.`); });
   f.onsubmit = ev => {
     ev.preventDefault();
-    const n = f.n.value.trim(), x = C.lireMontant(f.m.value), j = Number(f.j.value);
+    const n = f.n.value.trim(), x = C.lireMontant(f.m.value);
     if (!n) return erreur(f, 'Donne un nom à la charge.');
     if (!x) return erreur(f, 'Indique un montant.');
-    if (!Number.isInteger(j) || j < 1 || j > 31) return erreur(f, 'Le jour de prélèvement va de 1 à 31.');
     const seul = seulement(f, m); fermer();
-    poser(c?.id || id(), C.changerDes(v, m, { n, m: x, j, p: st.p }, seul), `${n} enregistrée.`);
+    poser(c?.id || id(), C.changerDes(v, m, { n, m: x, p: st.p }, seul), `${n} enregistrée.`);
   };
 }
 
@@ -569,7 +575,7 @@ async function exporter(quoi) {
   if (quoi !== 'mois') for (let m = cles[0] || cour, f = [cour, cles.at(-1) || cour].sort()[1]; m <= f; m = C.decaler(m, 1)) mois.push(m);
   for (const m of mois) {
     for (const e of toutes(m)) L.push([e.d, e.perso ? 'Dépense perso' : 'Dépense commune', e.n, catDe(e).n, eur(e.m), nom(e.p)]);
-    for (const c of C.chargesDu(S.docs, m)) if (c.d <= ui.jour) L.push([c.d, 'Charge fixe', c.n, 'Charges fixes', eur(c.m), nom(c.p)]);
+    if (m <= cour) for (const c of C.chargesDu(S.docs, m)) L.push([m, 'Charge fixe', c.n, 'Charges fixes', eur(c.m), nom(c.p)]);
     const o = C.autre(S.moi), h = C.masque(S.docs, S.moi, o, m);
     if (h) L.push([`${m}-${C.nbJours(m)}`, 'Total perso sans détail', '', '', eur(h), nom(o)]);
     for (const r of remb) if (C.moisDe(r.d) === m) L.push([r.d, 'Remboursement', `à ${nom(C.autre(r.p))}`, '', eur(r.m), nom(r.p)]);
@@ -618,11 +624,10 @@ app.addEventListener('submit', async e => {
   const f = e.target, b = f.querySelector('button.btn'); f.querySelector('.err').hidden = true;
   const v = n => f[n].value.trim();
   if (f.dataset.f === 'depart') {
-    const a = C.lireMontant(v('ra')), c = C.lireMontant(v('rb')), l = C.lireMontant(v('loyer') || '0'), j = Number(v('jour'));
+    const a = C.lireMontant(v('ra')), c = C.lireMontant(v('rb')), l = C.lireMontant(v('loyer') || '0');
     if (a === null || c === null || l === null) return erreur(f, 'Un des montants n’est pas valable.');
-    if (l && !(j >= 1 && j <= 31)) return erreur(f, 'Le jour de prélèvement va de 1 à 31.');
     const ops = [{ doc: ['shared', 'config'], champ: ['settings'], val: { '2000-01': { inc: { a, b: c }, bp: 5000, bud: BUDGETS } } }];
-    if (l) ops.push({ doc: ['shared', 'charges'], champ: ['e', 'loyer'], val: { v: { [C.moisDe(ui.jour)]: { n: 'Loyer', m: l, j, p: 'j' } } } });
+    if (l) ops.push({ doc: ['shared', 'charges'], champ: ['e', 'loyer'], val: { v: { [C.moisDe(ui.jour)]: { n: 'Loyer', m: l, p: 'j' } } } });
     return void store.ecrire(ops);
   }
   b.disabled = true;

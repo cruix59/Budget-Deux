@@ -51,6 +51,8 @@ h2 .lien{min-height:28px}
 .lig .date{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700}.date.a{background:var(--a-f)}.date.b{background:var(--b-f)}
 .rangee{display:flex;align-items:center}.rangee .lig{flex:1}.fl{width:44px;height:48px;display:grid;place-items:center;flex:none}.fl:disabled{opacity:.2}
 .illus{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.illus button{min-height:44px;border-radius:11px;background:var(--bloc);display:grid;place-items:center}.illus button[aria-pressed=true]{background:var(--encre);color:var(--fond)}
+.rl{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;min-height:46px;padding:6px 0;text-align:left}.rl span:first-child{min-width:0;overflow-wrap:anywhere}.rl span:last-child{font-weight:680;white-space:nowrap}
+.tot{border-top:2px solid var(--encre);font-weight:720;font-size:18px;margin:0}.grand{font-size:34px;font-weight:760;letter-spacing:-.02em;line-height:1.15;margin:0 0 4px}
 /* Arbre */
 :root{--g-charges:#2f6fc4;--g-commun:#d0641c;--g-perso:#b8357a;--g-epargne:#5a8a1f;--g-reste:#8b7a70}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--g-charges:#5b93e0;--g-commun:#d9742f;--g-perso:#cf5a97;--g-epargne:#7da63a;--g-reste:#9a887e}}

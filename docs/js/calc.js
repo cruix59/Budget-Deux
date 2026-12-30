@@ -84,11 +84,12 @@ export function masque(docs, moi, slot, mois) {
 export function reglagesDu(docs, mois) {
   return valeurAu(docs.shared.config?.settings, mois) || { inc: { a: 0, b: 0 }, bp: 5000, bud: {} };
 }
+// Une charge fixe vaut pour tout le mois, sans date : elle est déduite dès le premier jour.
 export function chargesDu(docs, mois) {
   return liste(docs.shared.charges?.e).flatMap(({ id, v }) => {
     const x = valeurAu(v, mois);
-    return x ? [{ id, ...x, d: `${mois}-${p2(Math.min(x.j, nbJours(mois)))}` }] : [];
-  }).sort((x, y) => x.d.localeCompare(y.d) || x.n.localeCompare(y.n));
+    return x ? [{ id, n: x.n, m: x.m, p: x.p }] : [];
+  }).sort((x, y) => y.m - x.m || x.n.localeCompare(y.n));
 }
 
 /* ---------- Épargne ---------- */
@@ -123,7 +124,6 @@ export function epargneDu(docs, mois, moisCourant, bp) {
 /* ---------- Synthèse d'un mois ---------- */
 export function synthese(docs, moi, mois, jour) {
   const reg = reglagesDu(docs, mois), charges = chargesDu(docs, mois), com = communes(docs, mois);
-  const passees = charges.filter(c => c.d <= jour), avenir = charges.filter(c => c.d > jour);
   const tCom = somme(com, e => e.m), tCharges = somme(charges, c => c.m);
   const ep = epargneDu(docs, mois, moisDe(jour), reg.bp);
   // Le compte joint est alimenté selon la répartition ; le reste sort du compte de la personne qui a payé.
@@ -134,11 +134,10 @@ export function synthese(docs, moi, mois, jour) {
     rest[s] = (reg.inc[s] || 0) - joint[s] - propre[s] - pers[s] - ep[s];
   }
   const revenus = (reg.inc.a || 0) + (reg.inc.b || 0);
-  const preleve = somme(passees, c => c.m), aVenir = somme(avenir, c => c.m);
-  const depenses = tCom + pers.a + pers.b, depense = depenses + preleve;
+  const depenses = tCom + pers.a + pers.b, apres = revenus - tCharges;
   return {
-    reg, charges, avenir, communes: com, revenus, tCom, tCharges, preleve, aVenir, depenses, depense,
-    perso: pers, propre, epargne: ep, reste: revenus - depense - aVenir - ep.total, resteDe: rest,
+    reg, charges, communes: com, revenus, tCom, tCharges, apres, depenses,
+    perso: pers, propre, epargne: ep, reste: apres - depenses - ep.total, resteDe: rest,
     verser: partager(somme(charges.filter(c => c.p === 'j'), c => c.m), reg.bp),
   };
 }
@@ -147,8 +146,8 @@ export function synthese(docs, moi, mois, jour) {
    Dépenses communes réglées avec le compte de l'un ou de l'autre. Le compte joint et le perso n'y sont pas. */
 export function payes(docs, mois, jour) {
   return [...communes(docs, mois).filter(e => e.p !== 'j'),
-    ...chargesDu(docs, mois).filter(c => c.p !== 'j' && c.d <= jour).map(c => ({ ...c, c: '#charges', charge: true }))]
-    .sort((x, y) => y.d.localeCompare(x.d) || (y.t || 0) - (x.t || 0));
+    ...(mois > moisDe(jour) ? [] : chargesDu(docs, mois)).filter(c => c.p !== 'j').map(c => ({ ...c, c: '#charges', charge: true }))]
+    .sort((x, y) => (y.d || '').localeCompare(x.d || '') || (y.t || 0) - (x.t || 0));
 }
 export const parPersonne = l => ({ a: somme(l.filter(e => e.p === 'a'), e => e.m), b: somme(l.filter(e => e.p === 'b'), e => e.m) });
 
