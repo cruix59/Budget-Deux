@@ -18,6 +18,7 @@ const mots = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }
 const dt = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d || 1); };
 const moisTxt = m => mots.format(dt(m)), maj1 = s => s[0].toUpperCase() + s.slice(1);
 const moisSeul = m => moisTxt(m).split(' ')[0], deMois = m => (/^[ao]/.test(moisTxt(m)) ? 'd’' : 'de ') + moisSeul(m);
+const jourCourt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 const jourTxt = d => d === ui.jour ? 'Aujourd’hui' : maj1(jourF.format(dt(d)));
 const quantieme = d => (n => n === 1 ? '1er' : n)(Number(d.slice(8)));
 const nom = s => s === 'j' ? 'Compte joint' : S.noms[s] || (s === 'a' ? 'Moi' : 'L’autre');
@@ -97,36 +98,30 @@ const alertes = m => {
 
 /* ---------- Vues ---------- */
 const vues = {
-  // L'accueil est une addition posée : une colonne de chiffres, et des traits à l'échelle de ce qu'il reste.
   accueil() {
     const s = synth(), l = toutes(ui.mois), passe = ui.mois < C.moisDe(ui.jour), gens = [S.moi, C.autre(S.moi)];
-    const epargne = s.apres - s.depenses, d = C.parCategorie(s.communes);
+    const epargne = s.apres - s.depenses, d = C.parCategorie(s.communes), al = alertes(ui.mois);
     // Ce qui resterait si chaque budget commun était dépensé en entier.
     const fin = epargne - C.somme(categories(), c => Math.max(0, (s.reg.bud?.[c.id] || 0) - (d[c.id] || 0)));
-    const part = n => s.revenus > 0 ? Math.min(100, Math.max(0, n) * 100 / s.revenus) : 0;
-    const op = (t, n, attr = '') => attr ? `<li><button class="op" ${attr}><span>${t}</span><span>${n}</span></button></li>` : `<li class="op"><span>${t}</span><span>${n}</span></li>`;
-    const moins = n => n ? `−\u00a0${E(n)}` : E(0);
-    return `<section class="pose">${moisNav('h1')}
-      <h2>Revenus <button data-a="revenus" aria-label="Modifier les revenus">${icone('crayon')}</button></h2>
-      <ul>${gens.map(x => op(`<i class="pt ${x}"></i>${esc(nom(x))}`, E(s.reg.inc[x] || 0), 'data-a="revenus"')).join('')}</ul>
-      <div class="trait">${gens.map(x => `<i class="${x}" style="width:${part(s.reg.inc[x] || 0)}%"></i>`).join('')}</div>
-      <p class="op somme" id="revenus"><span>Total</span><span>${E(s.revenus)}</span></p>
-
-      <h2>Charges fixes <button data-a="charge" aria-label="Ajouter une charge fixe">${icone('plus')}</button></h2>
-      <ul id="charges">${s.charges.map(c => op(esc(c.n), E(c.m), `data-a="charge" data-x="${esc(c.id)}"`)).join('') || '<li class="note">Loyer, électricité, abonnements : ajoute-les ici.</li>'}</ul>
-      <p class="op somme fin"><span>Total</span><span>${moins(s.tCharges)}</span></p>
-
-      <div class="trait"><i style="width:${part(s.apres)}%"></i></div>
-      <p class="op apres" id="apres"><span>Après les<br>charges fixes</span><strong${s.apres < 0 ? ' class="plein"' : ''}>${E(s.apres)}</strong></p>
-      <ul>${op(`Autres catégories<small>${alertes(ui.mois).map(x => `<span class="${x.n}">${esc(x.c.n)} à ${Math.floor(x.d * 100 / x.b)} % du budget</span>`).join('') || 'communes et perso'}</small>`, moins(s.depenses), 'id="autres" data-a="vue" data-x="budget"')}</ul>
-    </section>
-    <section class="reste"><div class="trait"><i style="width:${part(epargne)}%"></i></div>
-      <h2>${epargne < 0 ? 'Il manque' : passe ? 'Épargné' : 'Épargne'}</h2>
-      <p class="gros">${E(Math.abs(epargne))}</p>
-      ${passe || epargne < 0 || fin === epargne ? '' : `<p>${fin < 0 ? `Vos budgets dépassent de ${E(-fin)} ce que vous avez.` : `${E(fin)} si vous allez au bout de vos budgets`}</p>`}</section>
-    <section class="pose histo"><h2>Dernières dépenses <button class="lien" data-a="vue" data-x="depenses">Toutes</button></h2>
-      ${l.length ? `<ul>${l.slice(0, 8).map((e, k, t) => { const c = catDe(e); return `<li><button class="lig" data-a="depense" data-x="${esc(e.id)}"><span class="le">${k && t[k - 1].d === e.d ? '' : Number(e.d.slice(8))}</span><span><b>${esc(e.n || c.n)}</b><small>${e.perso ? `perso ${esc(deNom(e.p))}` : N(e.p)}${e.n ? ` · ${esc(c.n)}` : ''}</small></span><span class="m">${E(e.m)}</span></button></li>`; }).join('')}</ul>` : '<p class="note">Rien ce mois-ci. Le bouton + ajoute une première dépense.</p>'}
-      ${S.code ? `<p class="invite">${esc(nom('b'))} n’a pas encore rejoint le budget. <button class="lien" data-a="inviter">Inviter</button></p>` : ''}</section>`;
+    // Dans une même section : soit tous les montants ont leurs centimes, soit aucun.
+    const net = (...n) => n.every(x => x % 100 === 0) ? x => E(x, { rond: true }) : x => E(x);
+    const R = net(s.revenus, ...gens.map(x => s.reg.inc[x] || 0)), H = net(...s.charges.map(c => c.m)), T = net(s.apres, s.depenses, epargne);
+    const tete2 = (t, n, a = '') => `<div class="t2"><h2>${t}${a}</h2><b>${n}</b></div>`;
+    const op = (t, n, attr) => `<li><button class="op" ${attr}><span>${t}</span><span>${n}</span></button></li>`;
+    const p = C.postes(S.docs, S.moi, ui.mois), ou3 = Object.keys(p).filter(k => k !== '#charges').sort((x, y) => p[y] - p[x]).map(k => k === '#masque' ? `perso ${deNom(C.autre(S.moi))}` : cat(k).n);
+    const quoi = !ou3.length ? 'Aucune dépense ce mois-ci' : ou3.length < 4 ? ou3.join(', ') : `${ou3.slice(0, 3).join(', ')} et ${ou3.length - 3} autre${ou3.length > 4 ? 's' : ''}`;
+    return `<div class="acc">${moisNav('h1')}
+      <section id="revenus">${tete2('Revenus', R(s.revenus), `<button data-a="revenus" aria-label="Modifier les revenus">${icone('crayon')}</button>`)}
+        <ul>${gens.map(x => op(esc(nom(x)), R(s.reg.inc[x] || 0), 'data-a="revenus"')).join('')}</ul></section>
+      <section id="charges">${tete2('Charges fixes', H(s.tCharges), `<button data-a="charge" aria-label="Ajouter une charge fixe">${icone('plus')}</button>`)}
+        <ul>${s.charges.map(c => op(esc(c.n), H(c.m), `data-a="charge" data-x="${esc(c.id)}"`)).join('') || '<li class="note">Loyer, électricité, abonnements : ajoute-les ici.</li>'}</ul></section>
+      <div class="t2 apres"><h2>Reste après charges</h2><b${s.apres < 0 ? ' class="plein"' : ''}>${T(s.apres)}</b></div>
+      <section><button id="autres" data-a="vue" data-x="budget">${tete2('Autres catégories', T(s.depenses))}<p class="note">${esc(quoi)}</p>${al.map(x => `<p class="${x.n}">${esc(x.c.n)} à ${Math.floor(x.d * 100 / x.b)} % du budget</p>`).join('')}</button></section>
+      <section class="epar"><div class="t2"><h2>${epargne < 0 ? 'Il manque' : passe ? 'Épargné' : 'Épargne'}</h2><b class="gros${epargne < 0 ? ' plein' : ''}">${T(Math.abs(epargne))}</b></div>
+        ${passe || epargne < 0 || fin === epargne ? '' : `<p class="note">${fin < 0 ? `Vos budgets dépassent de ${E(-fin, { rond: true })} ce que vous avez.` : `${E(fin, { rond: true })} si vous dépensez tous vos budgets`}</p>`}</section>
+      <section class="histo"><div class="t2"><h2>Dernières dépenses</h2><button class="lien" data-a="vue" data-x="depenses">Toutes</button></div>
+        ${l.length ? `<ul>${l.slice(0, 8).map(e => { const c = catDe(e); return `<li><button class="lig" data-a="depense" data-x="${esc(e.id)}">${icone(c.ic)}<span><b>${esc(e.n || c.n)}</b><small>${e.perso ? `perso ${esc(deNom(e.p))}` : esc(nom(e.p))}, ${jourCourt.format(dt(e.d))}</small></span><span class="m">${E(e.m)}</span></button></li>`; }).join('')}</ul>` : '<p class="note">Le bouton + ajoute une première dépense.</p>'}</section>
+      ${S.code ? `<p class="invite">${esc(nom('b'))} n’a pas encore rejoint le budget. <button class="lien" data-a="inviter">Inviter</button></p>` : ''}</div>`;
   },
 
   depenses() {
