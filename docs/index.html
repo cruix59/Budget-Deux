@@ -7,21 +7,37 @@
 <title>Budget à deux</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#051217">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Budget">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#191210" media="(prefers-color-scheme: dark)">
+<style>html{background:#051217}</style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icone-180.png">
 <link rel="icon" href="icons/icone-192.png">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/commun.js">
+<link rel="modulepreload" href="js/vues.js">
+<link rel="modulepreload" href="js/fenetre.js">
+<link rel="modulepreload" href="js/feuilles.js">
+<link rel="modulepreload" href="js/passage.js">
+<link rel="modulepreload" href="js/export.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/demo.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/calc.js">
+<link rel="modulepreload" href="js/icones.js">
+<link rel="modulepreload" href="js/arbre.js">
+<link rel="modulepreload" href="js/firebase.js">
 </head>
 <body>
 <div id="haut"></div>
-<main id="app"><p class="attente">Ouverture du budget…</p></main>
+<main id="app"></main>
 <nav id="nav" aria-label="Navigation" hidden></nav>
 <dialog id="feuille" aria-labelledby="titre-feuille"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
