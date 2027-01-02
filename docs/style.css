@@ -10,7 +10,7 @@
 --ombre:0 1px 2px rgb(0 0 0/.4),0 16px 28px -16px rgb(0 0 0/.75);--arete:inset 0 1px 0 rgb(215 245 250/.08),inset 0 0 0 1px rgb(215 245 250/.025);
 --creuse:inset 0 1px 3px rgb(0 0 0/.75),0 1px 0 rgb(215 245 250/.06);--vif:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%;background:var(--fond);scrollbar-color:#2a474f transparent}
+html{-webkit-text-size-adjust:100%;background:var(--fond);scrollbar-color:#2a474f #051217}
 body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.4 Figtree,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}
 button,input{font:inherit;color:inherit;letter-spacing:inherit}
